@@ -8387,6 +8387,10 @@ button.turntable__power:focus-visible {
 .unbox__footer {
   position: relative;
   display: grid;
+  /* As wide as the dialog, never wider: a long album line (one line,
+     cut with an ellipsis) would otherwise stretch the column and push
+     the text and button off-centre. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .unbox__footer > * {
@@ -8519,6 +8523,7 @@ button.turntable__power:focus-visible {
   font-size: 1.375rem;
   font-weight: 800;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .unbox__family {
