@@ -27,6 +27,10 @@ window.MusicHub = window.MusicHub || {};
     'pink', 'magenta', 'gold', 'silver', 'cream', 'sky', 'mint', 'lilac', 'oxblood', 'clear'];
   var DARK = ['black', 'navy', 'purple', 'oxblood'];
   var WAX = ['orange', 'red', 'yellow', 'lime', 'pink', 'teal', 'sky', 'mint'];
+  // Not gold or silver, which would add brushed metal over them.
+  var LIQUIDS = ['blue', 'teal', 'pink', 'purple', 'red', 'green', 'orange', 'yellow', 'magenta', 'sky'];
+  var PEARLS = ['white', 'cream', 'pink', 'lilac', 'sky', 'mint', 'blue', 'purple', 'navy', 'black', 'teal', 'red'];
+  var NEONS = ['pink', 'lime', 'yellow', 'orange', 'magenta', 'blue', 'purple', 'teal'];
 
   function name(color) {
     return COLOR_NAMES[color];
@@ -47,9 +51,9 @@ window.MusicHub = window.MusicHub || {};
   /*
    * Every record the box can hold, as Discogs-style format text for
    * vinyl.js, grouped into families. A pick rolls a family first (by
-   * weight - zoetropes and glow in the dark are the rare ones), then a
-   * record from it, so the everyday two-colour patterns don't crowd out
-   * the rest just by being many. `needsCover`: drawn from the album's
+   * weight - zoetropes, glow in the dark and liquid-filled are the rare
+   * ones), then a record from it, so the everyday two-colour patterns
+   * don't crowd out the rest just by being many. `needsCover`: drawn from the album's
    * cover art, so only picked when the album has one.
    */
   var FAMILIES = [
@@ -64,16 +68,27 @@ window.MusicHub = window.MusicHub || {};
     { name: 'Swirl', weight: 9, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Swirl'; }) },
     { name: 'Splatter', weight: 9, formats: eachPair(PAIRS, function (a, b) { return a + ' With ' + b + ' Splatter'; }) },
     { name: 'Colour Smash', weight: 6, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Smash'; }) },
+    { name: 'Starburst', weight: 5, formats: ['Sunburst'].concat(eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Starburst'; })) },
     { name: 'Half & Half', weight: 6, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Half And Half'; }) },
     { name: 'Stripes', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Stripe'; }) },
     { name: 'Colour In Colour', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' In ' + b; }) },
+    { name: 'Pearlescent', weight: 4, formats: PEARLS.map(function (c) { return name(c) + ' Pearl'; }) },
+    { name: 'Neon', weight: 3, formats: NEONS.map(function (c) { return 'Neon ' + name(c); }) },
     { name: 'Smoke', weight: 4, formats: ['Smoke'].concat(['blue', 'purple', 'red', 'green', 'teal', 'orange', 'pink', 'navy'].map(function (c) { return name(c) + ' Smoke'; })) },
     { name: 'Lava Lamp', weight: 3, formats: ['Lava'].concat(TINTS.map(function (c) { return name(c) + ' Lava'; }), DARK.reduce(function (out, lamp) {
       return out.concat(WAX.map(function (wax) { return name(lamp) + ' & ' + name(wax) + ' Lava'; }));
     }, [])) },
     { name: 'Peppermint', weight: 3, formats: ['Peppermint'].concat(['green', 'blue', 'purple', 'pink', 'orange', 'teal', 'magenta'].map(function (c) { return name(c) + ' Peppermint'; })) },
     { name: 'Galaxy', weight: 2, formats: ['Galaxy', 'Purple & Black Galaxy', 'Navy & Purple Galaxy', 'Black & Blue Galaxy', 'Navy & Pink Galaxy', 'Black & Teal Galaxy'] },
-    { name: 'Rainbow', weight: 2, formats: ['Rainbow', 'Rainbow Swirl', 'Rainbow Splatter', 'Rainbow Stripe', 'Rainbow Marble', 'Rainbow Smash', 'Rainbow Lava', 'White With Rainbow Splatter', 'Black With Rainbow Splatter', 'Clear With Rainbow Splatter'] },
+    // Clear records with a sealed pocket of liquid (or sand) round the label.
+    { name: 'Liquid Filled', weight: 2, formats: ['Liquid Filled', 'Snow Globe Liquid Filled', 'Sand Filled', 'Water & Sand Filled']
+      .concat(LIQUIDS.map(function (c) { return name(c) + ' Liquid Filled'; }))
+      .concat(['blue', 'pink', 'purple', 'teal', 'red', 'green'].map(function (c) { return name(c) + ' Liquid Filled With Glitter'; }))
+      .concat(['black', 'white', 'pink'].map(function (c) { return name(c) + ' Sand Filled'; }))
+      .concat([['black', 'red'], ['black', 'orange'], ['white', 'blue'], ['purple', 'pink']].map(function (pair) {
+        return name(pair[0]) + ' With ' + name(pair[1]) + ' Liquid Fill';
+      })) },
+    { name: 'Rainbow', weight: 2, formats: ['Rainbow', 'Rainbow Swirl', 'Rainbow Splatter', 'Rainbow Stripe', 'Rainbow Marble', 'Rainbow Smash', 'Rainbow Lava', 'Rainbow Starburst', 'White With Rainbow Splatter', 'Black With Rainbow Splatter', 'Clear With Rainbow Splatter'] },
     { name: 'Zoetrope', weight: 1, formats: ['Zoetrope', 'White Zoetrope', 'Navy Zoetrope', 'Purple Zoetrope', 'Oxblood Zoetrope', 'Teal Zoetrope'] },
     { name: 'Glow In The Dark', weight: 1, formats: ['Glow In The Dark'] },
     // The album's cover printed across the whole record. Not "With Gold

@@ -4828,6 +4828,16 @@ textarea.text-input {
     repeating-radial-gradient(circle, transparent 0, color-mix(in srgb, var(--color-text) 5%, transparent) 1.5px, transparent 3px, color-mix(in srgb, var(--color-black) 12%, transparent) 4.5px, transparent 6px);
 }
 
+/* A liquid-filled record's grooves, over its filling (vinyl.js render):
+   outside the disc, so kept off the label in the middle (34% of the way
+   out), which they'd otherwise cover. Rings, so it doesn't show that they
+   don't turn. */
+.vinyl__grooves--over {
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+}
+
 .vinyl__label {
   position: absolute;
   inset: 33%;
@@ -4872,6 +4882,46 @@ textarea.text-input {
   opacity: 1;
 }
 
+/* Pearl has a satin lustre: more light than plain vinyl, softer than metal. */
+.vinyl--pearl .vinyl__sheen {
+  opacity: 0.85;
+}
+
+/* A liquid-filled record's filling (vinyl.js liquidOverlay): over the
+   disc, sized like its surface, and still while the disc turns under it -
+   gravity keeps the liquid at the bottom. */
+.vinyl__liquid {
+  position: absolute;
+  inset: -8%;
+  pointer-events: none;
+}
+
+/* What the spin carries round a liquid-filled record (vinyl.js
+   carryLiquid), turned about the record's middle. */
+.vinyl__bits {
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+}
+
+/* Neon: a glow round the record in its own colour (--vinyl-neon, set by
+   vinyl.js), buzzing now and then like a neon tube. */
+.vinyl--neon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 0 14px 1px color-mix(in srgb, var(--vinyl-neon) 65%, transparent),
+    0 0 34px color-mix(in srgb, var(--vinyl-neon) 35%, transparent);
+  pointer-events: none;
+  animation: neon-buzz 5s linear infinite;
+}
+
+@keyframes neon-buzz {
+  0%, 71%, 74%, 77%, 100% { opacity: 1; }
+  72%, 76% { opacity: 0.35; }
+}
+
 /* Glow-in-the-dark: it actually glows. */
 .release-card--playing .vinyl--glow .vinyl__disc {
   box-shadow:
@@ -4891,7 +4941,8 @@ textarea.text-input {
     transform: none;
   }
 
-  .vinyl__disc {
+  .vinyl__disc,
+  .vinyl--neon::before {
     animation: none;
   }
 }
@@ -5510,7 +5561,7 @@ textarea.text-input {
   --record-shine: var(--rarity-gold-shine);
 }
 
-.turntable__record[data-rarity] .vinyl__finish {
+.turntable__record[data-rarity] :is(.vinyl__finish, .vinyl__liquid) {
   display: none;
 }
 

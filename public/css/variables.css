@@ -87,6 +87,8 @@
   --vinyl-brown: #6B4226;
   --vinyl-clear: #DCE7EC;
   --vinyl-glow: #C9FF9C;
+  /* "Black Ice": see-through black. */
+  --vinyl-ice: color-mix(in srgb, var(--vinyl-black) 72%, transparent);
 
   /* The Daily Spin's wheel exclusives (vinyl.js draws them): lights and
      skies no pressing plant has - aurora, starlight, plasma, neon, fire,

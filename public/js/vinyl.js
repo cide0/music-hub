@@ -19,6 +19,8 @@ window.MusicHub = window.MusicHub || {};
   // instead of also counting as "blue".
   var COLOR_WORDS = [
     ['glow in the dark', 'glow'], ['coke bottle', 'clear'],
+    // See-through black, not plain black.
+    ['black ice', 'ice'],
     ['baby blue', 'sky'], ['light blue', 'sky'], ['sky blue', 'sky'], ['powder blue', 'sky'],
     ['ice blue', 'sky'], ['royal blue', 'blue'], ['electric blue', 'blue'], ['sea blue', 'teal'],
     ['sea foam', 'mint'], ['seafoam', 'mint'], ['neon green', 'lime'], ['forest green', 'green'],
@@ -43,13 +45,16 @@ window.MusicHub = window.MusicHub || {};
     ['purple', 'purple'], ['violet', 'purple'], ['grape', 'purple'], ['plum', 'purple'], ['eggplant', 'purple'],
     ['lilac', 'lilac'], ['lavender', 'lilac'], ['orchid', 'lilac'],
     ['pink', 'pink'], ['rose', 'pink'], ['blush', 'pink'], ['magenta', 'magenta'], ['fuchsia', 'magenta'],
-    ['brown', 'brown'], ['chocolate', 'brown'], ['coffee', 'brown'], ['caramel', 'brown'],
+    ['brown', 'brown'], ['chocolate', 'brown'], ['coffee', 'brown'], ['espresso', 'brown'], ['caramel', 'brown'],
     ['tortoiseshell', 'brown'], ['tan', 'brown'],
     ['clear', 'clear'], ['crystal', 'clear'],
   ];
 
   // Phrases whose colour word isn't about the record's colour.
   var NOT_COLORS = /black friday|white label|red hot|record store day/g;
+  // A finish that's the packaging's, not the record's ("Holographic OBI
+  // Strip", "Lenticular Cover").
+  var PACKAGING = /\b(?:holographic|hologram|lenticular|foil)\s+(?:obi|sleeve|cover|jacket|slipcase|sticker|insert|print)s?\b/g;
 
   /*
    * The Daily Spin's wheel exclusives (see vinyl-catalog.js): each one its
@@ -88,7 +93,7 @@ window.MusicHub = window.MusicHub || {};
     ['portal', /\bportal\b/],
     ['disco', /disco ball/],
     ['peacock', /peacock/],
-    ['tigereye', /tiger/],
+    ['tigereye', /tiger'?s?[- ]?eye/],
     ['murmuration', /murmuration/],
     ['honeycomb', /honeycomb/],
     ['monarch', /monarch/],
@@ -107,8 +112,14 @@ window.MusicHub = window.MusicHub || {};
     // Before picture: zoetropes are picture discs too.
     ['zoetrope', /zoetrope/],
     ['picture', /\bpicture\b|\bpic disc\b/],
+    // Before splatter: "Red w/ White Splatter and Black Liquid Fill" is
+    // still a liquid-filled record above all.
+    ['liquid', /liquid|\bfill(?:ed)?\b|snow globe/],
     ['peppermint', /peppermint|candy[- ]?cane|candy[- ]?stripe/],
     ['lava', /\blava\b|lava[- ]?lamp|molten|magma/],
+    // Before splatter too ("Starburst w/ Dot Splatter"), but only read
+    // outside the brackets: "... Splatter [Red Galaxy Burst]" is a splatter.
+    ['burst', /starburst|sunburst|\bburst\b/],
     ['splatter', /splatter|splash|speckle|spotted|\bspots?\b|confetti|\bpaint/],
     ['smash', /smash|smush|\bblob|\bmerge/],
     ['marble', /marble|marbling/],
@@ -121,8 +132,8 @@ window.MusicHub = window.MusicHub || {};
   ]);
 
   var METALLIC = /metallic|chrome|\bfoil\b|mirror|\bmetal\b/;
-  var GLITTER = /glitter|sparkl|shimmer|stardust/;
-  var TRANSLUCENT = /translucent|transparent|see[- ]through|\bclear\b|crystal|coke bottle|tinted/;
+  var GLITTER = /glitter|sparkl|shimmer|stardust|snow globe/;
+  var TRANSLUCENT = /translucent|transparent|see[- ]through|\bclear\b|crystal|coke bottle|tinted|black ice/;
   // Words that make the named colours themselves see-through ("Red
   // Translucent") - unlike "Clear", which is a colour of its own
   // ("Yellow In Clear" keeps its yellow solid).
@@ -130,6 +141,13 @@ window.MusicHub = window.MusicHub || {};
   // Space-themed swirls come with stars.
   var STARRY = /galaxy|nebula|stardust/;
   var GLOW = /glow in the dark|luminous|phosphor/;
+  // Mother-of-pearl ("White Pearl", "Blue Pearlescent", "Iridescent").
+  var PEARL = /pearl|iridescen|\bopal/;
+  // Fluorescent, glowing colour ("Neon Pink").
+  var NEON = /\bneon\b|fluorescent|day[- ]?glo/;
+  // What a liquid-filled record is filled with besides liquid.
+  var SAND = /\bsand\b/;
+  var WET = /liquid|water|snow globe/;
   var SHINY = ['gold', 'silver', 'bronze'];
   // "Rainbow Swirl", "Multicolour Splatter": the whole spectrum, in order.
   var RAINBOW = /rainbow|multi[- ]?colou?r|spectrum|\bprism/;
@@ -204,11 +222,24 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
+   * Whether `match` (in `text`) has a colour word right before or after it:
+   * then it names a colour ("Serpent Blue", "White Eclipse", "Laser Green"),
+   * not a wheel exclusive.
+   */
+  function nextToColor(text, match) {
+    var before = /([a-z]+)[\s-]*$/.exec(text.slice(0, match.index));
+    var after = /^[\s-]*([a-z]+)/.exec(text.slice(match.index + match[0].length));
+    return [before, after].some(function (word) {
+      return word && findColors(word[1]).length > 0;
+    });
+  }
+
+  /**
    * What a format says about the record, e.g. for "Vinyl, LP, Black & White
    * Swirl": { pattern: 'swirl', colors: ['black', 'white'], ... }.
    */
   function describe(format) {
-    var text = String(format || '').toLowerCase().replace(NOT_COLORS, ' ');
+    var text = String(format || '').toLowerCase().replace(NOT_COLORS, ' ').replace(PACKAGING, ' ');
     // The part in brackets is usually the pressing's marketing name
     // ("[Portofino Orange Glitter]"); it's only read when the plain
     // description doesn't name a colour.
@@ -240,18 +271,33 @@ window.MusicHub = window.MusicHub || {};
       if (name === 'core' && colors.length < 2) {
         continue;
       }
-      if (PATTERNS[i][1].test(name === 'core' ? text.replace(GLOW, ' ') : text)) {
+      var read = name === 'core' ? text.replace(GLOW, ' ') : name === 'burst' ? plain : text;
+      var match = PATTERNS[i][1].exec(read);
+      if (match && !(EXCLUSIVES.indexOf(name) !== -1 && nextToColor(read, match))) {
         pattern = name;
         break;
       }
     }
 
+    // A liquid-filled record can hold sand: "White Sand Filled" is white
+    // sand, not white sand and a cream record.
+    var sand = pattern === 'liquid' && SAND.test(text);
+    if (sand) {
+      colors = findColors(plain.replace(SAND, ' '));
+      if (!colors.length) {
+        colors = findColors(text.replace(SAND, ' '));
+      }
+    }
+
     var glow = GLOW.test(text);
-    var translucent = TRANSLUCENT.test(text);
+    var pearl = PEARL.test(text);
     // Whether the format names a colour, or it's one of the defaults below.
     var named = colors.length > 0;
+    // A liquid-filled record is clear round its pocket unless it names the
+    // record's colour as well as the filling's ("Red w/ Black Liquid Fill").
+    var translucent = TRANSLUCENT.test(text) || (pattern === 'liquid' && (colors.length < 2 || colors[0] === 'clear'));
     if (!colors.length) {
-      colors = [glow ? 'glow' : translucent ? 'clear' : METALLIC.test(text) ? 'silver' : 'black'];
+      colors = [glow ? 'glow' : translucent ? 'clear' : METALLIC.test(text) ? 'silver' : pearl ? 'white' : 'black'];
     }
 
     // Peppermint is red and white unless it says otherwise ("Green
@@ -274,6 +320,11 @@ window.MusicHub = window.MusicHub || {};
       translucent: translucent,
       tinted: TINTED.test(text),
       glow: glow,
+      pearl: pearl,
+      neon: NEON.test(text),
+      // Liquid-filled: what's in the pocket - liquid, sand or both.
+      sand: sand,
+      wet: pattern === 'liquid' && (!sand || WET.test(text)),
       rainbow: RAINBOW.test(text),
       named: named,
       rpm: rpm,
@@ -752,6 +803,463 @@ window.MusicHub = window.MusicHub || {};
     });
     svg.appendChild(svgNode('rect', { x: 0, y: 0, width: 200, height: 200, filter: wisps }, { opacity: '0.8' }));
     return svg;
+  }
+
+  /** The points of a starburst spike: its base round the label, its tip `reach` out. */
+  function spikePoints(heading, half, reach) {
+    return [polar(BURST_HEART - 2, heading - half), polar(reach, heading), polar(BURST_HEART - 2, heading + half)].map(xy).join(' ');
+  }
+
+  // How far out the starburst's heart reaches - just past the label (29).
+  var BURST_HEART = 38;
+
+  /**
+   * A starburst: spikes of the other colours shooting out from round the
+   * label over the base, long and short by turns, their edges roughened a
+   * little by turbulence. When `animate` is set, every spike shoots out and
+   * draws back on its own clock, so the burst flickers like a flare.
+   */
+  function burstArt(colors, random, angle, animate) {
+    var svg = svgCanvas();
+    svg.appendChild(svgNode('rect', { x: 0, y: 0, width: 200, height: 200 }, { fill: colors[0] }));
+    var group = svgNode('g', { filter: warp(svg, random, '0.03', 6, 0.4) });
+    var paints = colors.slice(1);
+    group.appendChild(svgNode('circle', { cx: 100, cy: 100, r: BURST_HEART }, { fill: paints[0] }));
+
+    var count = 16 + 2 * Math.floor(random() * 4);
+    var share = 360 / count;
+    for (var i = 0; i < count; i++) {
+      var heading = angle + (i + between(random, -0.15, 0.15)) * share;
+      // Wide enough at the base that neighbours meet: one star, not rays.
+      var half = share * between(random, 0.5, 0.62);
+      var reach = i % 2 ? between(random, 56, 78) : between(random, 86, 132);
+      var spike = svgNode('polygon', { points: spikePoints(heading, half, reach) }, {
+        fill: paints[i % paints.length],
+      });
+      var duration = between(random, 2.6, 4.4);
+      loop(spike, animate, Object.assign({
+        attributeName: 'points',
+        values: [reach * 0.8, reach, reach * 0.8].map(function (r) { return spikePoints(heading, half, r); }).join(';'),
+        dur: seconds(duration),
+        begin: seconds(-random() * duration),
+      }, EASE_BACK_AND_FORTH));
+      group.appendChild(spike);
+    }
+    svg.appendChild(group);
+    return svg;
+  }
+
+  // A liquid-filled record's sealed pocket: a ring between the label (29
+  // out from the middle of the canvas) and the rim (86).
+  var POCKET_INNER = 34;
+  // Just a hairline of record left round it.
+  var POCKET_OUTER = 82;
+
+  function circlePath(radius) {
+    return 'M' + (100 - radius) + ' 100 a' + radius + ' ' + radius + ' 0 1 0 ' + (2 * radius) + ' 0'
+      + ' a' + radius + ' ' + radius + ' 0 1 0 ' + (-2 * radius) + ' 0 Z';
+  }
+
+  var POCKET = circlePath(POCKET_OUTER) + ' ' + circlePath(POCKET_INNER);
+
+  /**
+   * The part of a liquid-filled record that turns: the record itself (`rim`)
+   * inside and outside the pocket, and the pocket a clear window, sealed
+   * at both edges.
+   */
+  function liquidDiscArt(rim) {
+    var svg = svgCanvas();
+    svg.appendChild(svgNode('path', { d: 'M-20 -20 H220 V220 H-20 Z ' + POCKET, 'fill-rule': 'evenodd' }, { fill: rim }));
+    svg.appendChild(svgNode('path', { d: POCKET, 'fill-rule': 'evenodd' }, { fill: seeThrough(token('clear'), 18) }));
+    [POCKET_INNER, POCKET_OUTER].forEach(function (radius) {
+      svg.appendChild(svgNode('circle', { cx: 100, cy: 100, r: radius, fill: 'none', 'stroke-width': '0.9' }, {
+        stroke: seeThrough('var(--color-text)', 28),
+      }));
+    });
+    return svg;
+  }
+
+  /** A clip path in the SVG's defs, drawn by `build` into it. Returns its url(). */
+  function clipPath(svg, build) {
+    var node = svgNode('clipPath', { id: 'vinyl-clip-' + (++filterCount) });
+    build(node);
+    var defs = svgNode('defs');
+    defs.appendChild(node);
+    svg.appendChild(defs);
+    return 'url(#' + node.id + ')';
+  }
+
+  /**
+   * The surface of the liquid, `level` down the canvas: `tilt` raises one
+   * side, `phase` moves the ripples along. `closed` closes it down past the
+   * bottom of the pocket into the body of the liquid.
+   */
+  function liquidSurface(level, tilt, phase, closed) {
+    var points = [];
+    // Well past the pocket either side, so it still fills it tilted.
+    for (var x = -20; x <= 220; x += 6.5) {
+      var y = level + tilt * (x - 100) / 80 + 1.6 * Math.sin(x / 11 + phase) + 0.8 * Math.sin(x / 5.3 - phase * 1.7);
+      points.push(x.toFixed(1) + ' ' + y.toFixed(1));
+    }
+    return 'M' + points.join(' L') + (closed ? ' L220 230 L-20 230 Z' : '');
+  }
+
+  // The streams a spinning liquid-filled record flings its liquid out in,
+  // by how far out each runs - the outermost goes first - and how wide
+  // they get: thin at first, then wide enough to merge into one ring.
+  var STREAM_RADII = [77, 67, 57, 47, 38];
+  var STREAM_THIN = 1.8;
+  var STREAM_WIDE = 12.5;
+  // The whole pocket, clockwise, so it adds to the streams rather than
+  // cutting holes in them.
+  var FULL_POCKET = 'M16 100 a84 84 0 1 1 168 0 a84 84 0 1 1 -168 0 Z M68 100 a32 32 0 1 0 64 0 a32 32 0 1 0 -64 0 Z';
+
+  /**
+   * A stream of liquid running round the pocket `radius` out, from `from`
+   * to `to` degrees (clockwise from the top), `width` wide and rippling.
+   * `freeFrom` / `freeTo`: that end is a running front, rounded off,
+   * rather than joined to the pool or another stream.
+   */
+  function streamPath(radius, from, to, width, freeFrom, freeTo, time) {
+    if (to - from < 0.5) {
+      return '';
+    }
+    var steps = Math.max(2, Math.ceil((to - from) / 4));
+    var taper = Math.min(10, (to - from) / 2);
+    var outer = [];
+    var inner = [];
+    for (var i = 0; i <= steps; i++) {
+      var at = from + (to - from) * i / steps;
+      var ends = Math.min(1, freeFrom ? (at - from) / taper : 1, freeTo ? (to - at) / taper : 1);
+      var half = width / 2 * Math.sqrt(Math.max(0, ends));
+      var ripple = 0.9 * Math.sin(at / 9 + time * 5 + radius);
+      outer.push(xy(polar(radius + half + ripple, at)));
+      inner.unshift(xy(polar(radius - half + ripple, at)));
+    }
+    return 'M' + outer.join(' L') + ' L' + inner.join(' L') + ' Z';
+  }
+
+  /**
+   * What fills a liquid-filled record's pocket - `fill.liquid` and/or
+   * `fill.sand` at the bottom, `fill.bits` (colours) or `fill.glitter`
+   * floating in it - drawn still over the turning record, as gravity keeps
+   * it at the bottom of a real one. When `animate` is set, the bits drift
+   * and bubbles rise; spinning the record (setPlaying, liquidMotion) flings
+   * the liquid round the pocket until it fills it, and stopping pours it
+   * back down.
+   */
+  function liquidOverlay(fill, random, animate) {
+    var svg = svgCanvas();
+    var pocket = svgNode('g', {
+      'clip-path': clipPath(svg, function (clip) {
+        clip.appendChild(svgNode('path', { d: POCKET, 'clip-rule': 'evenodd' }));
+      }),
+    });
+
+    // The sand bed, settled at the bottom and shifting a little.
+    function addSand() {
+      var top = fill.liquid ? 150 : 132;
+      var dune = function (lean) {
+        return 'M-20 ' + (top + lean).toFixed(1) + ' C 50 ' + (top - 6 - lean).toFixed(1) + ', 130 ' + (top + 7 + lean).toFixed(1)
+          + ', 220 ' + (top - lean).toFixed(1) + ' L220 230 L-20 230 Z';
+      };
+      var bed = svgNode('path', { d: dune(0) }, { fill: fill.sand });
+      loop(bed, animate, Object.assign({
+        attributeName: 'd', values: [dune(-3), dune(3), dune(-3)].join(';'), dur: '9s',
+      }, EASE_BACK_AND_FORTH));
+      pocket.appendChild(bed);
+      var grains = svgNode('g', {}, { fill: darker(fill.sand, 30) });
+      for (var g = 0; g < 90; g++) {
+        grains.appendChild(svgNode('circle', {
+          cx: between(random, 16, 184).toFixed(1), cy: between(random, top + 6, 186).toFixed(1),
+          r: between(random, 0.4, 0.9).toFixed(2),
+        }, { opacity: between(random, 0.35, 0.8).toFixed(2) }));
+      }
+      pocket.appendChild(grains);
+    }
+
+    if (fill.sand && !fill.liquid) {
+      addSand();
+    }
+
+    if (fill.liquid) {
+      var level = fill.sand ? 104 : 98;
+
+      // Air in the liquid once it fills the pocket: holes cut out of it.
+      var mask = svgNode('mask', { id: 'vinyl-mask-' + (++filterCount), maskUnits: 'userSpaceOnUse', x: -20, y: -20, width: 240, height: 240 });
+      mask.appendChild(svgNode('rect', { x: -20, y: -20, width: 240, height: 240 }, { fill: 'var(--color-text)' }));
+      var holes = [];
+      for (var h = 0; h < 7; h++) {
+        var hole = svgNode('ellipse', { cx: 100, cy: 100, rx: 0, ry: 0 }, { fill: 'var(--color-black)' });
+        mask.appendChild(hole);
+        holes.push(hole);
+      }
+      var maskDefs = svgNode('defs');
+      maskDefs.appendChild(mask);
+      svg.appendChild(maskDefs);
+
+      // The liquid, see-through as one: where its shapes overlap, it
+      // doesn't get any darker.
+      var liquid = svgNode('g', { mask: 'url(#' + mask.id + ')' }, { opacity: '0.84' });
+      var body = svgNode('path', {}, { fill: fill.liquid });
+      var ring = svgNode('path', { d: FULL_POCKET }, { fill: fill.liquid, opacity: '0' });
+      // Deeper, so darker, towards the bottom.
+      var depth = svgNode('path', {
+        fill: gradient(svg, 'linear', { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, 'var(--color-black)', 0], [0.6, 'var(--color-black)', 0.4]]),
+      });
+      liquid.appendChild(body);
+      liquid.appendChild(ring);
+      pocket.appendChild(liquid);
+      // The air bubbles' bright edges.
+      var rims = holes.map(function () {
+        return pocket.appendChild(svgNode('ellipse', { cx: 100, cy: 100, rx: 0, ry: 0, fill: 'none', 'stroke-width': '0.7' }, {
+          stroke: seeThrough(lighter(fill.liquid, 60), 80),
+        }));
+      });
+      // Sand lying in the water, tinted by it only a little.
+      if (fill.sand) {
+        addSand();
+      }
+      pocket.appendChild(depth);
+
+      // What floats in it, only ever seen inside the liquid. The bits are
+      // spread all round the pocket, so they show wherever the liquid
+      // goes, and are carried round with it (carryLiquid).
+      var clip = svgNode('path');
+      var floating = svgNode('g', {
+        'clip-path': clipPath(svg, function (node) {
+          node.appendChild(clip);
+        }),
+      });
+      var bits = svgNode('g', { class: 'vinyl__bits' });
+      var specks = fill.glitter
+        ? Array.apply(null, Array(110)).map(function () { return { color: fill.glitter, size: [0.5, 1.1], opacity: 0.9 }; })
+        : fill.bits.length
+        ? Array.apply(null, Array(44)).map(function (_, index) { return { color: fill.bits[index % fill.bits.length], size: [1.2, 2.6], opacity: 1 }; })
+        : [];
+      specks.forEach(function (speck) {
+        var at = polar(between(random, POCKET_INNER + 2, POCKET_OUTER - 2), between(random, 0, 360));
+        var dot = svgNode('circle', { cx: at.x.toFixed(1), cy: at.y.toFixed(1), r: between(random, speck.size[0], speck.size[1]).toFixed(2) }, {
+          fill: speck.color, opacity: String(speck.opacity),
+        });
+        var drift = between(random, 5, 10);
+        var begin = seconds(-random() * drift);
+        loop(dot, animate, Object.assign({ attributeName: 'cx', values: [at.x, at.x + between(random, -9, 9), at.x].map(function (v) { return v.toFixed(1); }).join(';'), dur: seconds(drift), begin: begin }, EASE_BACK_AND_FORTH));
+        loop(dot, animate, Object.assign({ attributeName: 'cy', values: [at.y, at.y + between(random, -6, 6), at.y].map(function (v) { return v.toFixed(1); }).join(';'), dur: seconds(drift * 0.8), begin: begin }, EASE_BACK_AND_FORTH));
+        bits.appendChild(dot);
+      });
+      floating.appendChild(bits);
+      // A few bubbles rising through the pool to its surface.
+      for (var b = 0; b < 5; b++) {
+        var bubble = svgNode('circle', { cx: between(random, 36, 164).toFixed(1), cy: '184', r: between(random, 0.9, 1.7).toFixed(2), fill: 'none', 'stroke-width': '0.6' }, {
+          stroke: seeThrough('var(--color-text)', 70),
+        });
+        var rise = between(random, 3.5, 6.5);
+        loop(bubble, animate, { attributeName: 'cy', values: '184;' + (level - 4), dur: seconds(rise), begin: seconds(-random() * rise) });
+        floating.appendChild(bubble);
+      }
+      pocket.appendChild(floating);
+
+      // The bright line of the pool's surface.
+      var surface = svgNode('path', { fill: 'none', 'stroke-width': '1.3', 'stroke-linecap': 'round' }, {
+        stroke: lighter(fill.liquid, 55), opacity: '0.85',
+      });
+      pocket.appendChild(surface);
+
+      svg.liquid = liquidMotion(animate, {
+        svg: svg, body: body, ring: ring, depth: depth, clip: clip, surface: surface, holes: holes, rims: rims,
+      }, level, random);
+    }
+
+    svg.appendChild(pocket);
+    return svg;
+  }
+
+  /**
+   * How a liquid-filled record's liquid moves (`parts`, from liquidOverlay;
+   * `level`, its pool's surface at rest). Spinning, it runs out of the pool
+   * in thin streams, outermost first, clockwise along the pocket over the
+   * top and back down into the pool; they widen until they merge and fill
+   * the whole pocket, then air bubbles travel round in it for as long as it
+   * spins. Stopped, the ring thins back into streams that slowly pour down
+   * both sides and collect in the pool again. At rest its surface still
+   * ripples. With `animate`, drawn frame by frame while it's on screen;
+   * returns { setPlaying }.
+   */
+  function liquidMotion(animate, parts, level, random) {
+    var streams = STREAM_RADII.map(function (radius, index) {
+      // `lEnd`: how far the stream has run up the left side (from 270,
+      // the pool's left edge, to 360, the top); `rStart`-`rEnd`: its part
+      // on the right side, on down to 450, the pool's right edge.
+      return { radius: radius, delay: index * 0.45, speed: between(random, 68, 92), lEnd: 270, rStart: 360, rEnd: 360, width: STREAM_THIN };
+    });
+    var holes = parts.holes.map(function (node, index) {
+      return {
+        node: node, rim: parts.rims[index], angle: between(random, 0, 360), radius: between(random, 46, 70), size: between(random, 4.5, 9),
+        stretch: between(random, 1, 2.6), speed: between(random, 50, 110), pulse: between(random, 0.6, 1.6), phase: random() * 6.28,
+      };
+    });
+    // `line`: how much the pool's bright surface line shows.
+    var state = { playing: false, since: 0, full: 0, time: 0, frame: 0, last: 0, shown: false, line: 1 };
+
+    function covered(stream) {
+      return ((stream.lEnd - 270) + Math.max(0, stream.rEnd - stream.rStart)) / 180;
+    }
+
+    // Whether any stream is out of the pool.
+    function streaming() {
+      return streams.some(function (stream) {
+        return stream.lEnd > 270 || stream.rEnd > stream.rStart;
+      });
+    }
+
+    function step(dt) {
+      state.time += dt;
+      // The surface line goes as soon as the first stream leaves the pool,
+      // and comes back once the last one has run back into it.
+      state.line = streaming()
+        ? Math.max(0, state.line - dt / 0.2)
+        : Math.min(1, state.line + dt / 0.4);
+      if (state.playing) {
+        // The air in the liquid travels round only while it spins.
+        holes.forEach(function (hole) {
+          hole.angle += hole.speed * dt;
+        });
+        state.since += dt;
+        streams.forEach(function (stream) {
+          if (state.since < stream.delay) {
+            return;
+          }
+          stream.lEnd = Math.min(360, stream.lEnd + stream.speed * dt);
+          if (stream.lEnd >= 360) {
+            stream.rStart = Math.max(360, stream.rStart - stream.speed * dt);
+            stream.rEnd = Math.min(450, stream.rEnd + stream.speed * dt);
+          }
+          // Thin while it runs out, widening the further it gets.
+          stream.width = Math.min(STREAM_WIDE, stream.width + 2.4 * dt * (0.4 + covered(stream)));
+        });
+        var whole = streams.every(function (stream) {
+          return covered(stream) >= 0.999 && stream.width >= STREAM_WIDE * 0.95;
+        });
+        if (whole) {
+          state.full = Math.min(1, state.full + dt / 0.9);
+        }
+        return;
+      }
+      state.full = Math.max(0, state.full - dt / 0.6);
+      streams.forEach(function (stream) {
+        stream.width = Math.max(STREAM_THIN, stream.width - 2.6 * dt);
+        // It thins out first, then runs down either side.
+        if (stream.width > STREAM_WIDE * 0.55) {
+          return;
+        }
+        // Slowly: it's only gravity pulling it now.
+        var fall = stream.speed * 0.35 * dt;
+        stream.lEnd = Math.max(270, stream.lEnd - fall);
+        stream.rStart = Math.min(450, stream.rStart + fall);
+        stream.rEnd = Math.min(450, stream.rEnd + fall);
+        if (stream.rStart >= stream.rEnd) {
+          stream.rStart = 360;
+          stream.rEnd = 360;
+        }
+      });
+    }
+
+    function draw() {
+      var t = state.time;
+      var out = streams.reduce(function (sum, stream) { return sum + covered(stream); }, 0) / streams.length;
+      // The pool sinks a little as the streams draw from it, and rocks -
+      // settling level again once it's all back.
+      var poolLevel = level + 7 * out * (1 - state.full);
+      var tilt = Math.sin(t * 1.4) * (state.playing ? 2.5 : 1 + 1.5 * Math.min(1, out * 3));
+      // Each stream starts and ends a little way down in the pool, so it
+      // stays joined to it as the pool sinks.
+      var bands = streams.map(function (stream) {
+        var joined = stream.lEnd >= 360 && stream.rStart <= 360 && stream.rEnd > stream.rStart;
+        var landed = stream.rEnd >= 450;
+        return streamPath(stream.radius, 250, stream.lEnd, stream.width, false, !joined, t) + ' '
+          + streamPath(stream.radius, stream.rStart, landed ? 470 : stream.rEnd, stream.width, !joined, !landed, t);
+      }).join(' ');
+      var d = liquidSurface(poolLevel, tilt, t * 1.3, true) + ' ' + bands;
+      parts.body.setAttribute('d', d);
+      parts.depth.setAttribute('d', d);
+      parts.clip.setAttribute('d', state.full > 0.5 ? d + ' ' + FULL_POCKET : d);
+      parts.ring.style.opacity = state.full.toFixed(3);
+      parts.surface.setAttribute('d', liquidSurface(poolLevel, tilt, t * 1.3, false));
+      parts.surface.style.opacity = (0.85 * state.line * (1 - state.full)).toFixed(3);
+      holes.forEach(function (hole) {
+        var size = hole.size * state.full * (0.6 + 0.4 * Math.sin(t * hole.pulse + hole.phase));
+        var at = polar(hole.radius + 3 * Math.sin(t * 0.8 + hole.phase), hole.angle);
+        [hole.node, hole.rim].forEach(function (node) {
+          node.setAttribute('cx', at.x.toFixed(1));
+          node.setAttribute('cy', at.y.toFixed(1));
+          node.setAttribute('rx', (size * hole.stretch).toFixed(2));
+          node.setAttribute('ry', size.toFixed(2));
+          // Stretched along the way it's going.
+          node.setAttribute('transform', 'rotate(' + (hole.angle % 360).toFixed(1) + ' ' + at.x.toFixed(1) + ' ' + at.y.toFixed(1) + ')');
+        });
+      });
+    }
+
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Only drawn while it's on screen (watched once it's on the page).
+    var visible = true;
+    var observer = null;
+
+    function run() {
+      if (animate && !still && visible && !state.frame) {
+        state.last = window.performance.now();
+        state.frame = window.requestAnimationFrame(tick);
+      }
+    }
+
+    function tick(now) {
+      state.frame = 0;
+      if (!parts.svg.isConnected) {
+        // Not on the page yet: wait for it. Taken off it: stop.
+        if (!state.shown) {
+          state.frame = window.requestAnimationFrame(tick);
+        } else if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        return;
+      }
+      if (!state.shown) {
+        state.shown = true;
+        if (window.IntersectionObserver) {
+          observer = new IntersectionObserver(function (entries) {
+            visible = entries[entries.length - 1].isIntersecting;
+            run();
+          });
+          observer.observe(parts.svg);
+        }
+      }
+      if (!visible) {
+        return;
+      }
+      // Real time, even when frames come slowly - capped only so a tab
+      // coming back from the background doesn't jump to the end.
+      step(Math.min(0.25, Math.max(0, now - state.last) / 1000));
+      state.last = now;
+      draw();
+      state.frame = window.requestAnimationFrame(tick);
+    }
+
+    draw();
+    run();
+
+    return {
+      setPlaying: function (playing) {
+        if (playing !== state.playing) {
+          state.playing = playing;
+          if (playing) {
+            state.since = 0;
+          }
+        }
+        run();
+      },
+    };
   }
 
   /* ---------------------------------------------------- wheel exclusives */
@@ -4749,11 +5257,18 @@ window.MusicHub = window.MusicHub || {};
     if (spec.rainbow) {
       colors = spec.named ? [colors[0]].concat(spectrum) : spectrum.slice();
     }
+    // Pearl is paler, softer; neon brighter.
+    if (!spec.exclusive && (spec.pearl || spec.neon)) {
+      colors = colors.map(function (color) {
+        return lighter(color, spec.pearl ? 14 : 8);
+      });
+    }
     var c1 = colors[0];
     // Patterns need a second colour; a single one gets a contrasting partner.
-    var contrast = spec.colors[0] === 'black' ? token('white') : token('black');
+    var contrast = spec.colors[0] === 'black' || spec.colors[0] === 'ice' ? token('white') : token('black');
     var angle = Math.round(between(random, 0, 360));
-    var drawing = { art: null, background: c1, blur: 0, finish: [] };
+    // `overlay`: an SVG drawn over the disc that stays still as it turns.
+    var drawing = { art: null, overlay: null, background: c1, blur: 0, finish: [] };
 
     switch (spec.pattern) {
       case 'aurora':
@@ -4924,6 +5439,31 @@ window.MusicHub = window.MusicHub || {};
         drawing.art = peppermintArt(colors, random, angle, animate);
         break;
 
+      case 'liquid': {
+        // Clear round the pocket, unless it names the record's colour before
+        // the filling's ("Red w/ ... Black Liquid Fill"). The last colour is
+        // what it's filled with, any between float in it.
+        var own = spec.colors.length > 1;
+        var filling = spec.named ? colors[colors.length - 1] : null;
+        var water = mix(token('sky'), token('teal'), 35);
+        drawing.art = liquidDiscArt(own ? c1 : seeThrough(token('clear'), 35));
+        drawing.overlay = liquidOverlay({
+          liquid: spec.wet ? filling || water : null,
+          sand: spec.sand ? (spec.wet ? token('cream') : filling || token('cream')) : null,
+          bits: own ? colors.slice(1, -1) : [],
+          glitter: spec.glitter ? (spec.glitterColor ? lighter(token(spec.glitterColor), 25) : 'var(--color-text)') : null,
+        }, random, animate);
+        break;
+      }
+
+      case 'burst':
+        // A plain "Sunburst" is orange and yellow; "Red Burst" red and pale red.
+        drawing.art = burstArt(rainbowOnly ? [token('black')].concat(spectrum)
+          : colors.length > 1 ? colors
+          : spec.named ? [c1, lighter(c1, 55)]
+          : [token('orange'), token('yellow')], random, angle, animate);
+        break;
+
       case 'zoetrope': {
         // Black unless named, with figures that stand out from it.
         var light = LIGHT_COLORS.indexOf(spec.colors[0]) !== -1;
@@ -5032,7 +5572,8 @@ window.MusicHub = window.MusicHub || {};
       return drawing;
     }
 
-    if (spec.glitter) {
+    // A liquid-filled record's glitter floats in its liquid instead.
+    if (spec.glitter && spec.pattern !== 'liquid') {
       var sparkle = spec.glitterColor ? lighter(token(spec.glitterColor), 25) : 'var(--color-text)';
       for (var g = 0; g < 60; g++) {
         drawing.finish.push(dot(sparkle, between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
@@ -5044,6 +5585,24 @@ window.MusicHub = window.MusicHub || {};
       drawing.finish.push('repeating-conic-gradient(from ' + angle + 'deg, '
         + seeThrough('var(--color-text)', 34) + ' 0deg 3deg, transparent 9deg 20deg, '
         + seeThrough('var(--color-black)', 30) + ' 26deg 29deg, transparent 35deg 45deg)');
+    }
+
+    // Mother-of-pearl: pastel lustre, pink, mint, blue and lilac, drifting
+    // round as it turns, under broad soft bands of satin light.
+    if (spec.pearl) {
+      drawing.finish.push('repeating-conic-gradient(from ' + (angle + 15) + 'deg, transparent 0deg, '
+        + seeThrough('var(--color-text)', 28) + ' 22deg, transparent 45deg 90deg)');
+      drawing.finish.push('conic-gradient(from ' + angle + 'deg, ' + ['pink', 'mint', 'sky', 'lilac', 'cream', 'pink'].map(function (name) {
+        return seeThrough(lighter(token(name), 30), 40);
+      }).join(', ') + ')');
+      drawing.finish.push('radial-gradient(circle, transparent 0 38%, ' + seeThrough('var(--color-text)', 14) + ' 58%, transparent 78%)');
+    }
+
+    // Neon: glowing rings at the rim and round the label.
+    if (spec.neon) {
+      var tube = seeThrough(lighter(c1, 50), 60);
+      drawing.finish.push('radial-gradient(circle closest-side, transparent 0 88%, ' + tube + ' 95%, transparent 99%)');
+      drawing.finish.push('radial-gradient(circle closest-side, transparent 0 35%, ' + tube + ' 37%, transparent 43%)');
     }
 
     // Light coming through a see-through record.
@@ -5074,8 +5633,13 @@ window.MusicHub = window.MusicHub || {};
       + (spec.pattern === 'zoetrope' ? ' vinyl--zoetrope' : '')
       + (spec.translucent ? ' vinyl--translucent' : '')
       + (spec.glow ? ' vinyl--glow' : '')
+      + (spec.pearl && !spec.exclusive ? ' vinyl--pearl' : '')
+      + (spec.neon && !spec.exclusive ? ' vinyl--neon' : '')
       + (spec.exclusive ? ' vinyl--exclusive vinyl--' + spec.pattern : ''));
     vinyl.style.setProperty('--vinyl-spin', (60 / (spec.rpm === 33 ? 100 / 3 : spec.rpm)).toFixed(2) + 's');
+    if (spec.neon && !spec.exclusive) {
+      vinyl.style.setProperty('--vinyl-neon', glowColors(spec).glow);
+    }
 
     var disc = div('vinyl__disc');
     var drawing = drawingFor(spec, imageUrl, random, true);
@@ -5095,7 +5659,11 @@ window.MusicHub = window.MusicHub || {};
       finish.style.background = drawing.finish.join(', ');
       disc.appendChild(finish);
     }
-    disc.appendChild(div('vinyl__grooves'));
+    // A liquid-filled record's grooves are pressed into its top, over the
+    // liquid inside - so over the filling, which sits outside the disc.
+    if (!drawing.overlay) {
+      disc.appendChild(div('vinyl__grooves'));
+    }
 
     var label = div('vinyl__label' + (spec.pattern === 'picture' ? ' vinyl__label--bare' : ''));
     if (imageUrl && spec.pattern !== 'picture') {
@@ -5104,6 +5672,13 @@ window.MusicHub = window.MusicHub || {};
     disc.appendChild(label);
 
     vinyl.appendChild(disc);
+    // A liquid-filled record's filling, which stays at the bottom as it turns.
+    if (drawing.overlay) {
+      var liquid = div('vinyl__liquid');
+      liquid.appendChild(drawing.overlay);
+      vinyl.appendChild(liquid);
+      vinyl.appendChild(div('vinyl__grooves vinyl__grooves--over'));
+    }
     // Holographic foil's rainbow, still while the record turns under it.
     if (spec.pattern === 'holographic') {
       vinyl.appendChild(div('vinyl__holo'));
@@ -5129,6 +5704,10 @@ window.MusicHub = window.MusicHub || {};
       drawing.art.setAttribute('preserveAspectRatio', 'xMidYMid slice');
       pattern.appendChild(drawing.art);
     }
+    if (drawing.overlay) {
+      drawing.overlay.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      pattern.appendChild(drawing.overlay);
+    }
     if (drawing.finish.length) {
       var finish = div('vinyl__finish');
       finish.style.background = drawing.finish.join(', ');
@@ -5138,19 +5717,99 @@ window.MusicHub = window.MusicHub || {};
     return node;
   }
 
+  /** How far round `node` is turned now, 0 to 360 degrees. */
+  function turnedBy(node) {
+    var matrix = window.getComputedStyle(node).transform;
+    var parts = /matrix\(([^,]+),\s*([^,]+)/.exec(matrix || '');
+    if (!parts) {
+      return 0;
+    }
+    var degrees = Math.atan2(parseFloat(parts[2]), parseFloat(parts[1])) * 180 / Math.PI;
+    return (degrees + 360) % 360;
+  }
+
+  function rotation(degrees) {
+    return { transform: 'rotate(' + degrees.toFixed(1) + 'deg)' };
+  }
+
+  // How much longer than the record what floats in a liquid-filled one
+  // takes to go round once: it lags behind it.
+  var CARRIED = [['.vinyl__bits', 1.3]];
+
+  /**
+   * A liquid-filled record's liquid, moved by the spin: flung round the
+   * pocket while playing, poured back down when stopped (liquidMotion) -
+   * and what floats in it carried round with it, a little behind the
+   * record, picking up speed over the first turn; stopped, it stays where
+   * it got to. `still`: none of it moves.
+   */
+  function carryLiquid(vinyl, playing, still) {
+    var record = vinyl.classList.contains('vinyl') ? vinyl : vinyl.querySelector('.vinyl');
+    var spin = (record && parseFloat(record.style.getPropertyValue('--vinyl-spin'))) || 1.8;
+    if (!still) {
+      Array.prototype.forEach.call(vinyl.querySelectorAll('.vinyl__liquid svg'), function (svg) {
+        if (svg.liquid) {
+          svg.liquid.setPlaying(playing);
+        }
+      });
+    }
+    CARRIED.forEach(function (entry) {
+      Array.prototype.forEach.call(vinyl.querySelectorAll(entry[0]), function (node) {
+        // Told again what it's already doing (the record player repeats
+        // itself): carry on as it is.
+        if (node.carried === playing) {
+          return;
+        }
+        node.carried = playing;
+        var from = turnedBy(node);
+        (node.carriedBy || []).forEach(function (animation) {
+          animation.cancel();
+        });
+        node.carriedBy = [];
+        if (still) {
+          return;
+        }
+        var turn = spin * entry[1] * 1000;
+        if (playing) {
+          // Easing in over two turns' time, ending at the full speed of the
+          // endless turn that takes over from it.
+          var speedUp = node.animate([rotation(from), rotation(from + 360)], {
+            duration: turn * 2, easing: 'cubic-bezier(0.5, 0, 0.75, 0.5)', fill: 'forwards',
+          });
+          speedUp.onfinish = function () {
+            if (node.carried) {
+              node.carriedBy.push(node.animate([rotation(from), rotation(from + 360)], { duration: turn, iterations: Infinity }));
+              speedUp.cancel();
+            }
+          };
+          node.carriedBy.push(speedUp);
+          return;
+        }
+        // Stopped: held where it got to - only the liquid moves, pouring
+        // back down.
+        node.style.transform = 'rotate(' + from.toFixed(1) + 'deg)';
+      });
+    });
+  }
+
   /**
    * Starts or pauses a record's SVG animations (the peppermint twist, the
-   * smash, the lava lamp, the wheel exclusives). CSS
-   * handles the spin; this is for the shape animations CSS can't reach.
-   * Reduced motion keeps them still.
+   * smash, the lava lamp, the wheel exclusives) and what the spin carries
+   * round (a liquid-filled record's liquid, see carryLiquid). CSS handles
+   * the spin; this is for the shape animations CSS can't reach. Reduced
+   * motion keeps them still.
    */
   function setPlaying(vinyl, playing) {
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    carryLiquid(vinyl, !!playing && !still, still);
     Array.prototype.forEach.call(vinyl.querySelectorAll('svg'), function (svg) {
       if (typeof svg.pauseAnimations !== 'function') {
         return;
       }
-      if (playing && !still) {
+      // A liquid-filled record's liquid moves at rest too: what floats in
+      // it drifts, bubbles rise.
+      var liquid = !!svg.parentNode && svg.parentNode.classList.contains('vinyl__liquid');
+      if ((playing || liquid) && !still) {
         svg.unpauseAnimations();
       } else {
         svg.pauseAnimations();
@@ -5220,7 +5879,7 @@ window.MusicHub = window.MusicHub || {};
       return { glow: token('orange'), accent: token('blue') };
     }
     var visible = spec.colors.filter(function (name) {
-      return name !== 'black';
+      return name !== 'black' && name !== 'ice';
     });
     var first = visible[0] || 'silver';
     return {
