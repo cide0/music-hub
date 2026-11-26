@@ -821,14 +821,15 @@ window.MusicHub = window.MusicHub || {};
         var button = el('button', 'player__tracklist-button');
         button.type = 'button';
         button.dataset.index = String(i);
-        button.setAttribute('aria-label', 'Play track ' + (i + 1) + ': ' + track.name);
         button.appendChild(el('span', 'player__tracklist-number', String(i + 1)));
         button.appendChild(el('span', 'player__tracklist-name', track.name));
+        button.appendChild(trackHeart());
         button.appendChild(el('span', 'player__tracklist-length', formatTrackLength(track.durationMs)));
         item.appendChild(button);
         list.appendChild(item);
       });
     }
+    paintTrackListSaved();
     Array.from(list.children).forEach(function (item, i) {
       var current = i === number - 1;
       item.classList.toggle('player__tracklist-item--current', current);
@@ -837,6 +838,41 @@ window.MusicHub = window.MusicHub || {};
       } else {
         item.removeAttribute('aria-current');
       }
+    });
+  }
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var HEART_PATH = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23'
+    + 'l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+
+  /** The + 's heart, small, for a track row: shown once the song is on a playlist (style.css). */
+  function trackHeart() {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'player__tracklist-heart');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', HEART_PATH);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /**
+   * A heart on each track that's on a playlist - as songPlaylists knows
+   * it, so only for as long as the album plays. Painted again after every
+   * change, since a rotation playlist can push another of the album's
+   * songs off.
+   */
+  function paintTrackListSaved() {
+    var tracks = player && player.tracks;
+    if (!tracks || els.trackList.children.length !== tracks.length) {
+      return;
+    }
+    Array.from(els.trackList.children).forEach(function (item, i) {
+      var saved = MusicHub.songPlaylists.isSaved(tracks[i].uri);
+      item.classList.toggle('player__tracklist-item--saved', saved);
+      item.firstChild.setAttribute('aria-label', 'Play track ' + (i + 1) + ': ' + tracks[i].name
+        + (saved ? ' (on your playlists)' : ''));
     });
   }
 
@@ -1658,6 +1694,7 @@ window.MusicHub = window.MusicHub || {};
     setSaveBusy(true);
     MusicHub.songPlaylists.addToDefaults(song.uri).then(function (result) {
       setSaveBusy(false);
+      paintTrackListSaved();
       var popped = result.added > 0 && saveSong === song;
       if (popped) {
         paintSave(true);
@@ -1763,6 +1800,7 @@ window.MusicHub = window.MusicHub || {};
     MusicHub.notice.hide(els.songError);
     MusicHub.songPlaylists.change(song.uri, diff.add, diff.remove).then(function (result) {
       setSaveBusy(false);
+      paintTrackListSaved();
       MusicHub.songPlaylists.noteAdded(diff.add.filter(function (id) {
         return result.failed.indexOf(id) === -1;
       }));
