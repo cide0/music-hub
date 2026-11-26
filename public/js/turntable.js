@@ -945,6 +945,15 @@ window.MusicHub = window.MusicHub || {};
     parts.cap.animate([{ opacity: 0 }, { opacity: 1 }], {
       delay: TIMING.drop * 0.6, duration: 120, fill: 'backwards',
     });
+    // The glint waits until it's down, then starts its first sweep. While
+    // the record fades in, Chrome loses the glint's round clip and its
+    // band shows as a light bar beside and across the record (brightest
+    // on the exclusives' glows), so it isn't drawn at all until then.
+    var glint = parts.vinyl.querySelector('.turntable__glint');
+    if (glint) {
+      glint.style.setProperty('--glint-delay', TIMING.drop + 'ms');
+      glint.animate([{ opacity: 0 }, { opacity: 0 }], { duration: TIMING.drop });
+    }
 
     // A short start-up to 33 1/3 rpm, then a steady speed. The start-up's
     // easing ends at twice its average speed, so it covers half the ground

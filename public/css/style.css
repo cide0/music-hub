@@ -5565,6 +5565,8 @@ textarea.text-input {
   mix-blend-mode: screen;
   translate: -120% 0;
   animation: turntable-glint 5.2s ease-in-out infinite;
+  /* Held back until a dropped record has landed (turntable.js play). */
+  animation-delay: var(--glint-delay, 0s);
 }
 
 /* One sweep of about 1.3s, then a pause until the next. */
