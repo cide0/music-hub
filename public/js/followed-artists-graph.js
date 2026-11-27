@@ -1603,6 +1603,14 @@ window.MusicHub = window.MusicHub || {};
     if (!enabled) {
       focusedGenre = null;
     }
+    // A node dropped somewhere was placed for the old layout: switching
+    // hands every one back, so each finds its place in the new one.
+    if (view) {
+      view.nodes.forEach(function (node) {
+        node.fx = null;
+        node.fy = null;
+      });
+    }
     // Switched on: the nodes move into their clusters first, and only then
     // do the coloured areas fade in round them (see moveToLayout) - drawn
     // straight away, they'd sprawl over the unsorted graph and then shrink
