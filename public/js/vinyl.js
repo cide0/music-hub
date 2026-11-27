@@ -943,8 +943,8 @@ window.MusicHub = window.MusicHub || {};
    * What fills a liquid-filled record's pocket - `fill.liquid` and/or
    * `fill.sand` at the bottom, `fill.bits` (colours) or `fill.glitter`
    * floating in it - drawn still over the turning record, as gravity keeps
-   * it at the bottom of a real one. When `animate` is set, the bits drift
-   * and bubbles rise; spinning the record (setPlaying, liquidMotion) flings
+   * it at the bottom of a real one. When `animate` is set, the bits
+   * drift; spinning the record (setPlaying, liquidMotion) flings
    * the liquid round the pocket until it fills it, and stopping pours it
    * back down.
    */
@@ -1049,15 +1049,6 @@ window.MusicHub = window.MusicHub || {};
         bits.appendChild(dot);
       });
       floating.appendChild(bits);
-      // A few bubbles rising through the pool to its surface.
-      for (var b = 0; b < 5; b++) {
-        var bubble = svgNode('circle', { cx: between(random, 36, 164).toFixed(1), cy: '184', r: between(random, 0.9, 1.7).toFixed(2), fill: 'none', 'stroke-width': '0.6' }, {
-          stroke: seeThrough('var(--color-text)', 70),
-        });
-        var rise = between(random, 3.5, 6.5);
-        loop(bubble, animate, { attributeName: 'cy', values: '184;' + (level - 4), dur: seconds(rise), begin: seconds(-random() * rise) });
-        floating.appendChild(bubble);
-      }
       pocket.appendChild(floating);
 
       // The bright line of the pool's surface.
