@@ -1521,6 +1521,10 @@ window.MusicHub = window.MusicHub || {};
       .translate(-width / 2, -height / 2));
   }
 
+  // How far (screen px) the mouse has to move on a node before it counts as
+  // a drag rather than a click.
+  var DRAG_DISTANCE = 4;
+
   // How long the nodes take to glide into a new layout.
   var LAYOUT_TWEEN_MS = 800;
 
@@ -2800,27 +2804,45 @@ window.MusicHub = window.MusicHub || {};
     // pinching moved it by accident, so a touch there goes to the zoom
     // instead - it pans and zooms from anywhere, and a tap still picks the
     // artist. d3's own filter otherwise (no Ctrl-click, main button only).
+    // Where the pointer is on screen, so the drag threshold doesn't shrink
+    // or grow with the zoom.
+    function pointerAt(event) {
+      var source = event.sourceEvent || {};
+      return { x: source.clientX || 0, y: source.clientY || 0 };
+    }
+
     group.call(window.d3.drag()
       .filter(function (event) {
         return event.type !== 'touchstart' && !event.ctrlKey && !event.button;
       })
-      .clickDistance(4)
+      .clickDistance(DRAG_DISTANCE)
+      // 'start' fires on every press, a plain click too - pinning the node
+      // there left a clicked artist stuck in place, so switching to the
+      // genres no longer moved it into its cluster. It's only pinned once
+      // the pointer has really moved.
       .on('start', function (event, d) {
-        stopLayoutTween();
-        if (!event.active) {
-          view.simulation.alphaTarget(0.25).restart();
-        }
-        d.fx = d.x;
-        d.fy = d.y;
+        d.dragFrom = pointerAt(event);
+        d.dragging = false;
       })
       .on('drag', function (event, d) {
+        if (!d.dragging) {
+          var at = pointerAt(event);
+          if (Math.hypot(at.x - d.dragFrom.x, at.y - d.dragFrom.y) < DRAG_DISTANCE) {
+            return;
+          }
+          d.dragging = true;
+          stopLayoutTween();
+          view.simulation.alphaTarget(0.25).restart();
+        }
         d.fx = event.x;
         d.fy = event.y;
       })
-      .on('end', function (event) {
-        if (!event.active) {
+      .on('end', function (event, d) {
+        if (d.dragging) {
           view.simulation.alphaTarget(0);
         }
+        d.dragging = false;
+        d.dragFrom = null;
       }));
 
     group.on('dblclick', function (event, d) {
