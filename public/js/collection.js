@@ -802,7 +802,9 @@ window.MusicHub = window.MusicHub || {};
    * The list under the track count: the album's tracks, numbered as the
    * count numbers them, track `number` highlighted - made again only for
    * another album. Nothing until its tracks are known; till then the
-   * count shows no list.
+   * count shows no list. Each row is the track to play and, beside it,
+   * its own + (a heart once it's on a playlist), the + under the track
+   * name's for any of the album's songs (initTrackList).
    */
   function showTrackList(number) {
     var tracks = player && player.tracks;
@@ -823,9 +825,14 @@ window.MusicHub = window.MusicHub || {};
         button.dataset.index = String(i);
         button.appendChild(el('span', 'player__tracklist-number', String(i + 1)));
         button.appendChild(el('span', 'player__tracklist-name', track.name));
-        button.appendChild(trackHeart());
         button.appendChild(el('span', 'player__tracklist-length', formatTrackLength(track.durationMs)));
         item.appendChild(button);
+        var save = el('button', 'player__tracklist-save');
+        save.type = 'button';
+        save.dataset.index = String(i);
+        save.appendChild(trackPlus());
+        save.appendChild(trackHeart());
+        item.appendChild(save);
         list.appendChild(item);
       });
     }
@@ -844,6 +851,23 @@ window.MusicHub = window.MusicHub || {};
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var HEART_PATH = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78l1.06 1.06L12 21.23'
     + 'l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+
+  /** A track row's +, small: shown till the song is on a playlist (style.css). */
+  function trackPlus() {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'player__tracklist-plus');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    [['12', '5', '12', '19'], ['5', '12', '19', '12']].forEach(function (points) {
+      var line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', points[0]);
+      line.setAttribute('y1', points[1]);
+      line.setAttribute('x2', points[2]);
+      line.setAttribute('y2', points[3]);
+      svg.appendChild(line);
+    });
+    return svg;
+  }
 
   /** The + 's heart, small, for a track row: shown once the song is on a playlist (style.css). */
   function trackHeart() {
@@ -873,6 +897,11 @@ window.MusicHub = window.MusicHub || {};
       item.classList.toggle('player__tracklist-item--saved', saved);
       item.firstChild.setAttribute('aria-label', 'Play track ' + (i + 1) + ': ' + tracks[i].name
         + (saved ? ' (on your playlists)' : ''));
+      var label = saved
+        ? '\u201c' + tracks[i].name + '\u201d is on your playlists \u2014 change which'
+        : 'Add \u201c' + tracks[i].name + '\u201d to playlists';
+      item.lastChild.setAttribute('aria-label', label);
+      item.lastChild.title = label;
     });
   }
 
@@ -896,7 +925,8 @@ window.MusicHub = window.MusicHub || {};
    * tap anywhere else closes it. A track clicked plays (playTrack), and
    * the list gets out of the way of the tonearm going there - until the
    * pointer leaves it, or comes back onto the count. From the keyboard
-   * it stays open.
+   * it stays open. A track's + or heart works like the one under the
+   * track name (saveToPlaylists) - the list stays open for it.
    *
    * It's scrolled to the track playing only as it opens - never while
    * it's open: a click on a track focuses it, and scrolling then would
@@ -925,11 +955,19 @@ window.MusicHub = window.MusicHub || {};
     // Pressed with the mouse, a track isn't focused - the browser would
     // scroll one half out of sight into view, out from under the pointer.
     els.trackList.addEventListener('mousedown', function (event) {
-      if (event.target.closest('.player__tracklist-button')) {
+      if (event.target.closest('.player__tracklist-button, .player__tracklist-save')) {
         event.preventDefault();
       }
     });
     els.trackList.addEventListener('click', function (event) {
+      var save = event.target.closest('.player__tracklist-save');
+      if (save) {
+        var track = player && player.tracks && player.tracks[Number(save.dataset.index)];
+        if (track) {
+          saveToPlaylists({ name: track.name, uri: track.uri }, save);
+        }
+        return;
+      }
       var button = event.target.closest('.player__tracklist-button');
       if (!button) {
         return;
@@ -1603,8 +1641,9 @@ window.MusicHub = window.MusicHub || {};
   /* ------------------------------------------------- the song's playlists */
 
   /*
-   * The + beside the track: puts the song on the playlists chosen in
-   * Settings (song-playlists.js) - it turns into a heart as it does. The
+   * The + beside the track, and each track's in the track list: puts the
+   * song on the playlists chosen in Settings (song-playlists.js) - it
+   * turns into a heart as it does. The
    * heart then opens the song's playlists, every playlist ticked where the
    * song is on it, to add it to more or take it off. (The + opens them
    * itself only with no Settings playlists, or to name one that failed.)
@@ -1652,21 +1691,32 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * SONG_COINS out of the + - with the clink kept quiet like the listening
-   * coins'. Resolves once they've landed.
+   * SONG_COINS out of the + pressed - with the clink kept quiet like the
+   * listening coins'. Resolves once they've landed.
    */
-  function earnSongCoins() {
+  function earnSongCoins(from) {
     return MusicHub.wallet.earn(SONG_COINS, {
-      from: els.save,
+      from: from,
       coins: SONG_COINS,
       silent: MusicHub.storage.getSetting(LISTEN_COIN_SOUND_SETTING, true) === false,
     });
   }
 
-  function setSaveBusy(busy) {
+  // The track list's + busy adding its song, if one is.
+  var busyRowSave = null;
+
+  function setSaveBusy(busy, from) {
     saveBusy = busy;
     els.save.disabled = busy;
     els.save.setAttribute('aria-busy', String(busy));
+    if (busyRowSave) {
+      busyRowSave.removeAttribute('aria-busy');
+      busyRowSave = null;
+    }
+    if (busy && from && from !== els.save) {
+      busyRowSave = from;
+      from.setAttribute('aria-busy', 'true');
+    }
   }
 
   function failedNames(ids) {
@@ -1683,23 +1733,34 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function onSaveClick() {
-    if (!saveSong || saveBusy) {
+    if (saveSong) {
+      saveToPlaylists(saveSong, els.save);
+    }
+  }
+
+  /**
+   * A + pressed for `song` ({ name, uri }) - the one under the track name
+   * or a track list row's (`from`, where the coins fly out of): onto the
+   * Settings playlists; a heart (or no Settings playlists) opens the modal.
+   */
+  function saveToPlaylists(song, from) {
+    if (saveBusy) {
       return;
     }
-    var song = saveSong;
     if (MusicHub.songPlaylists.isSaved(song.uri) || !MusicHub.songPlaylists.defaultIds().length) {
       openSongDialog(song);
       return;
     }
-    setSaveBusy(true);
+    setSaveBusy(true, from);
     MusicHub.songPlaylists.addToDefaults(song.uri).then(function (result) {
       setSaveBusy(false);
       paintTrackListSaved();
-      var popped = result.added > 0 && saveSong === song;
-      if (popped) {
+      // The heart pops in the row too (style.css), wherever it was pressed.
+      var popped = result.added > 0;
+      if (popped && saveSong && saveSong.uri === song.uri) {
         paintSave(true);
       }
-      var coinsLanded = result.added > 0 ? earnSongCoins() : Promise.resolve();
+      var coinsLanded = result.added > 0 ? earnSongCoins(from) : Promise.resolve();
       // The modal only opens to name a playlist that failed - after the
       // heart's pop and the coins, so neither plays out behind it.
       if (!result.failed.length) {
