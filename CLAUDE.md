@@ -125,6 +125,8 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      concert-cities.js (the Concerts page's cities from
                      Settings - defaults, the user's own, their countries -
                      and matching the shops' city spellings to them),
+                     date-picker.js (the purple calendar date field:
+                     Setlists' search),
                      <page-name>.js per page
 ```
 

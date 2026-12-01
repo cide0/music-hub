@@ -1,6 +1,6 @@
 /*
- * Setlists: finds an artist's newest setlist in a city via the
- * backend's setlist.fm proxy, lets the user trim it, matches every song to a
+ * Setlists: finds an artist's setlist - their show on a date, or their
+ * newest one in a city - via the backend's setlist.fm proxy, lets the user trim it, matches every song to a
  * Spotify track and appends the result to one of their playlists.
  *
  * Nothing of this page's own is persisted - a reload starts at the search
@@ -55,6 +55,8 @@ window.MusicHub = window.MusicHub || {};
   var redoStack = [];
   // The playlist dropdown (playlist-picker.js) and what it was filled with.
   var picker = null;
+  // The search's date field (date-picker.js).
+  var datePicker = null;
   var playlists = null;
   var adding = false;
   // Set when the matching run hit Spotify's search limit; the remaining
@@ -256,8 +258,9 @@ window.MusicHub = window.MusicHub || {};
         open.addEventListener('click', function () {
           els.artistInput.value = artist;
           els.cityInput.value = concert.city || '';
+          datePicker.set(concert.localDate);
           updateClearButtons();
-          runSearch(artist, concert.city || '', open, { concertId: concert.id, artist: artist });
+          runSearch(artist, concert.city || '', concert.localDate, open, { concertId: concert.id, artist: artist });
         });
         item.appendChild(open);
 
@@ -465,11 +468,23 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** Each search field's ✕ shows only while there's something to clear. */
+  /**
+   * Each search field's ✕ shows only while there's something to clear (the
+   * date's is the date picker's own). Also keeps the city's requirement
+   * up to date: it's needed only while there's no date.
+   */
   function updateClearButtons() {
     Array.prototype.forEach.call(els.form.querySelectorAll('[data-clear]'), function (button) {
       button.hidden = !document.getElementById(button.getAttribute('data-clear')).value;
     });
+    updateCityValidity();
+  }
+
+  /** The form needs a city or a date: the browser asks for one if both are missing. */
+  function updateCityValidity() {
+    els.cityInput.setCustomValidity(!els.cityInput.value.trim() && !datePicker.value()
+      ? 'Enter a city or pick a date.'
+      : '');
   }
 
   function clearResults() {
@@ -489,16 +504,18 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * The newest setlist for the artist in that city. If that one is an empty
-   * placeholder, the artist's newest show anywhere that has songs instead.
+   * Needs the artist and a city or a date - either one is enough. With a
+   * date, it's the artist's show that day; with only a city, their newest
+   * one there.
    */
-  function runSearch(artist, city, activeButton, source) {
+  function runSearch(artist, city, date, activeButton, source) {
     if (searching) {
       return;
     }
     artist = artist.trim();
     city = city.trim();
-    if (!artist || !city) {
+    date = date || '';
+    if (!artist || (!city && !date)) {
       return;
     }
 
@@ -506,33 +523,10 @@ window.MusicHub = window.MusicHub || {};
     clearResults();
     setSearching(true, activeButton);
 
-    fetchSetlists(artist, city)
-      .then(function (setlists) {
-        if (!setlists.length) {
-          flash(els.empty, 'No setlists found for that artist and city.');
-          return null;
-        }
-
-        var newest = setlists[0];
-        if (newest.songs.length) {
-          return { setlist: newest, fallbackFrom: null };
-        }
-
-        return fetchSetlists(newest.artistName || artist, null).then(function (anywhere) {
-          var withSongs = anywhere.filter(function (setlist) {
-            return setlist.songs.length && setlist.id !== newest.id;
-          })[0];
-          if (!withSongs) {
-            flash(els.empty, 'The newest setlist for ' + (newest.artistName || artist) + ' in ' + city
-              + ' has no songs listed yet, and none of their other shows has one either.');
-            return null;
-          }
-          return { setlist: withSongs, fallbackFrom: city };
-        });
-      })
+    (date ? searchByDate(artist, city, date) : searchByCity(artist, city))
       .then(function (result) {
         if (result) {
-          showSetlist(result.setlist, result.fallbackFrom, source);
+          showSetlist(result.setlist, result.note, source);
         }
       })
       .catch(function (err) {
@@ -543,9 +537,90 @@ window.MusicHub = window.MusicHub || {};
       });
   }
 
+  /**
+   * The newest setlist for the artist in that city. If that one is an empty
+   * placeholder, the artist's newest show anywhere that has songs instead.
+   * Resolves to { setlist, note } or null (with the reason shown).
+   */
+  function searchByCity(artist, city) {
+    return fetchSetlists(artist, city).then(function (setlists) {
+      if (!setlists.length) {
+        flash(els.empty, 'No setlists found for that artist and city.');
+        return null;
+      }
+
+      var newest = setlists[0];
+      if (newest.songs.length) {
+        return { setlist: newest, note: null };
+      }
+
+      var name = newest.artistName || artist;
+      return fetchSetlists(name, null).then(function (anywhere) {
+        var withSongs = anywhere.filter(function (setlist) {
+          return setlist.songs.length && setlist.id !== newest.id;
+        })[0];
+        if (!withSongs) {
+          flash(els.empty, 'The newest setlist for ' + name + ' in ' + city
+            + ' has no songs listed yet, and none of their other shows has one either.');
+          return null;
+        }
+        return {
+          setlist: withSongs,
+          note: 'No setlist found for ' + city + ' — showing ' + withSongs.artistName
+            + '’s most recent show instead, in ' + (withSongs.city || 'another city') + '.',
+        };
+      });
+    });
+  }
+
+  /**
+   * The artist's show on that date - in that city, if one is given. An
+   * artist plays one show a day, so when the city finds nothing (setlist.fm
+   * may spell it differently), that day's show anywhere is taken instead.
+   * No other day stands in for it: the date asks for that one show.
+   */
+  function searchByDate(artist, city, date) {
+    var when = formatDate(date);
+    return fetchSetlists(artist, city || null, date)
+      .then(function (setlists) {
+        if (setlists.length || !city) {
+          return { setlists: setlists, elsewhere: false };
+        }
+        return fetchSetlists(artist, null, date).then(function (anywhere) {
+          return { setlists: anywhere, elsewhere: true };
+        });
+      })
+      .then(function (found) {
+        var setlists = found.setlists.filter(function (setlist) {
+          return setlist.eventDate === date;
+        });
+        if (!setlists.length) {
+          flash(els.empty, 'No setlist found for ' + artist + ' on ' + when + (city ? ' in ' + city : '') + '.');
+          return null;
+        }
+        var withSongs = setlists.filter(function (setlist) {
+          return setlist.songs.length;
+        })[0];
+        if (!withSongs) {
+          flash(els.empty, 'The setlist for ' + (setlists[0].artistName || artist) + ' on ' + when
+            + ' has no songs listed yet.');
+          return null;
+        }
+        var differentCity = found.elsewhere && fold(withSongs.city) !== fold(city);
+        return {
+          setlist: withSongs,
+          note: differentCity
+            ? 'No setlist found for ' + city + ' on ' + when + ' — showing ' + withSongs.artistName
+              + '’s show that day in ' + (withSongs.city || 'another city') + ' instead.'
+            : null,
+        };
+      });
+  }
+
   /* --------------------------------------------------------------- setlist */
 
-  function showSetlist(setlist, fallbackFrom, source) {
+  /** `note` (optional) says why it's not quite the show that was asked for. */
+  function showSetlist(setlist, note, source) {
     var artistName = setlist.artistName;
     current = {
       setlist: setlist,
@@ -574,9 +649,8 @@ window.MusicHub = window.MusicHub || {};
       }),
     };
 
-    if (fallbackFrom) {
-      flash(els.fallback, 'No setlist found for ' + fallbackFrom + ' — showing ' + artistName
-        + '’s most recent show instead, in ' + (setlist.city || 'another city') + '.');
+    if (note) {
+      flash(els.fallback, note);
     } else {
       hide(els.fallback);
     }
@@ -1372,6 +1446,7 @@ window.MusicHub = window.MusicHub || {};
             clearResults();
             els.artistInput.value = '';
             els.cityInput.value = '';
+            datePicker.clear();
             updateClearButtons();
           }
           flash(els.toast, (uris.length === entries
@@ -1520,6 +1595,10 @@ window.MusicHub = window.MusicHub || {};
     }
     els.artistInput = document.getElementById('setlist-artist');
     els.cityInput = document.getElementById('setlist-city');
+    datePicker = MusicHub.datePicker.create(document.getElementById('setlist-date'), {
+      max: todayInBerlin,
+      onChange: updateCityValidity,
+    });
     els.searchButton = document.getElementById('setlist-search-button');
     els.searchButton.setAttribute('data-label', els.searchButton.textContent);
     els.pastSection = document.getElementById('past-shows');
@@ -1577,7 +1656,8 @@ window.MusicHub = window.MusicHub || {};
     updateClearButtons();
     els.form.addEventListener('submit', function (event) {
       event.preventDefault();
-      runSearch(els.artistInput.value, els.cityInput.value, els.searchButton, null);
+      datePicker.close();
+      runSearch(els.artistInput.value, els.cityInput.value, datePicker.value(), els.searchButton, null);
     });
     picker = MusicHub.playlistPicker.create(els.picker, { onChange: updateAddState });
     // Refreshed in Settings (another tab) while a setlist is open.

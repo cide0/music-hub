@@ -28,8 +28,9 @@ There is no database, so everything the app saves is stored in your browser. On 
   - A small badge shows how many concerts of that artist are in your Gallery.
   - Click on an artist to open them in the Spotify app.
 - **Setlists:** Searches setlist.fm for the latest setlist of an artist in a city and adds the songs to one of your Spotify playlists.
+  - Search by city, by date (picked from a calendar) or both: with a date it's the artist's show on that day, with only a city their latest one there.
   - Songs are matched with Spotify tracks automatically, the ones that couldn't be matched can be picked by hand or skipped.
-  - Past concerts you marked as attended on the Concerts page are listed as shortcuts, with the artist’s Spotify picture, until their setlist has been added to a playlist. When the page opens it asks setlist.fm about each one, and a show whose setlist is already up gets a “Setlist” label.
+  - Past concerts you marked as attended on the Concerts page are listed as shortcuts (opening the setlist of that exact show), with the artist’s Spotify picture, until their setlist has been added to a playlist. When the page opens it asks setlist.fm about each one, and a show whose setlist is already up gets a “Setlist” label.
 - **Gallery:** A gallery of the concerts you went to, sorted into artist and concert folders, with your images and videos from Google Drive.
   - Fills itself from a "Concerts" folder in your Google Drive (or any other folder set in Settings) when you press its refresh button.
   - The artist folders can be searched by name, and the top level shows how many artists and concerts you have.

@@ -22,12 +22,29 @@
           </div>
           <div class="setlist-search__field">
             <div class="input-clear">
-              <input type="text" id="setlist-city" class="text-input" placeholder="City" aria-label="City" autocomplete="off" required />
+              <!-- Needed only without a date (see updateCityValidity). -->
+              <input type="text" id="setlist-city" class="text-input" placeholder="City" aria-label="City" autocomplete="off" />
               <button type="button" class="input-clear__button" data-clear="setlist-city" aria-label="Clear city" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                   <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
               </button>
+            </div>
+          </div>
+          <!-- The concert's date; its calendar comes from date-picker.js. -->
+          <div class="setlist-search__field">
+            <div class="date-picker" id="setlist-date">
+              <div class="input-clear">
+                <button type="button" class="text-input date-picker__toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Concert date">
+                  <span class="date-picker__value">Date</span>
+                </button>
+                <button type="button" class="input-clear__button date-picker__clear" aria-label="Clear date" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="date-picker__popover" role="dialog" aria-label="Choose the concert date" hidden></div>
             </div>
           </div>
           <button type="submit" class="button button--primary" id="setlist-search-button">Search setlists</button>
@@ -39,15 +56,15 @@
           </button>
         </form>
 
+        <!-- The search's error and "no setlist found"; fade out on their own. -->
+        <div class="notice notice--error" id="setlist-error" role="alert" hidden></div>
+        <div class="notice" id="setlist-empty" role="status" hidden></div>
+
         <!-- Past concerts flagged on Concert Date Fetcher; hidden when there are none. -->
         <section id="past-shows" hidden>
           <h2 class="section-title">Past concerts</h2>
           <ul class="past-shows" id="past-shows-list"></ul>
         </section>
-
-        <!-- The search's error and "no setlist found"; fade out on their own. -->
-        <div class="notice notice--error" id="setlist-error" role="alert" hidden></div>
-        <div class="notice" id="setlist-empty" role="status" hidden></div>
 
         <!-- "N songs added to …" after a successful add; fades out on its own. -->
         <div class="notice" id="setlist-toast" role="status" hidden></div>
@@ -156,6 +173,7 @@
     <script src="/js/playlists.js"></script>
     <script src="/js/playlist-picker.js"></script>
     <script src="/js/concert-cities.js"></script>
+    <script src="/js/date-picker.js"></script>
     <script src="/js/setlist-fetcher.js"></script>
   </body>
 </html>
