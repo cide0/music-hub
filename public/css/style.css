@@ -4610,6 +4610,8 @@ textarea.text-input {
 .settings-subsection__title {
   margin: 0 0 0.375rem;
   font-size: 1rem;
+  /* Linked to (the record player's "Open Settings"): clear of the sticky navbar. */
+  scroll-margin-top: calc(var(--navbar-height) + 1rem);
 }
 
 /* Why sync isn't running, under its status line. */
@@ -11538,5 +11540,30 @@ button.turntable__power:focus-visible {
   .wheel-showcase__item,
   .wheel-reveal__record--pressable {
     transition: none;
+  }
+}
+
+/* Why the record player's + can't add the song, under it, with a link to
+   Settings (collection.js showSaveMessage). */
+.player__save-message {
+  margin: 0.375rem 0 0;
+  text-align: left;
+}
+
+.player__save-link {
+  display: inline-block;
+  padding: 0.25rem 0;
+  white-space: nowrap;
+}
+
+/* No room beside the turntable: the message hangs over the deck's top
+   edge, so it gets a card of its own to stay readable. */
+@media (max-width: 1000px) {
+  .player__save-message {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-raised);
+    color: var(--color-text-soft);
   }
 }

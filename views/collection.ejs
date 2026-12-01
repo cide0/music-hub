@@ -90,6 +90,12 @@
                   </svg>
                 </button>
               </div>
+              <!-- Why the + can't add the song (collection.js saveToPlaylists):
+                   no playlists for it chosen in Settings, or one gone missing. -->
+              <p class="form-message player__save-message" id="player-save-message" role="status" hidden>
+                <span class="notice__text"></span>
+                <a class="player__save-link" href="/settings#settings-collection-title">Open Settings</a>
+              </p>
             </div>
             <!-- Hovered (focused, or tapped on a touch screen), the track
                  count shows the album's tracks, numbered, the one playing

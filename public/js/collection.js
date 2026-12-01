@@ -1010,7 +1010,8 @@ window.MusicHub = window.MusicHub || {};
    * Shows what Spotify is playing: the track under the album and artist,
    * and the tonearm as far in as the album has got - held still while
    * Spotify is paused, or has moved on to something else. Paused or
-   * resumed in Spotify itself, the turntable switches off or on with it.
+   * resumed in Spotify itself, the turntable switches off or on with it -
+   * off, too, once Spotify plays something else.
    * `askedAt`: when Spotify was asked. Returns how long until it's worth
    * asking again.
    */
@@ -1044,6 +1045,12 @@ window.MusicHub = window.MusicHub || {};
       }
       player.elsewhere = true;
       player.at = null;
+      // The album's off the record: the turntable switches off with it -
+      // without telling Spotify, which is busy with the other thing. Back
+      // on the album, the turntable switches on again with it (below).
+      if (playerParts.on && !switching) {
+        switchTurntable(false);
+      }
       setStatus('Spotify is playing something else now');
       updateTrackButtons();
       return POLL_MS;
@@ -1538,7 +1545,8 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Switches the turntable on or off and Spotify with it - resumed or
-   * paused. `options` as for switchTurntable.
+   * paused; switched on with Spotify on something else, the album plays
+   * again. `options` as for switchTurntable.
    */
   function setTurntable(on, options) {
     var run = playRun;
@@ -1547,6 +1555,17 @@ window.MusicHub = window.MusicHub || {};
     if (!player.started) {
       // Nothing on Spotify to pause; switched on, it has another go.
       if (on) {
+        startAlbum(run);
+      }
+      return;
+    }
+    // Spotify's on something else: resuming would play that - the album
+    // comes back on instead, from where the needle left it.
+    if (on && player.elsewhere) {
+      if (player.tracks && player.tracks.length) {
+        var point = albumPoint(player.fraction);
+        playFrom(point.index, point.positionMs, {});
+      } else {
         startAlbum(run);
       }
       return;
@@ -1646,7 +1665,8 @@ window.MusicHub = window.MusicHub || {};
    * turns into a heart as it does. The
    * heart then opens the song's playlists, every playlist ticked where the
    * song is on it, to add it to more or take it off. (The + opens them
-   * itself only with no Settings playlists, or to name one that failed.)
+   * itself only to name one that failed; with no Settings playlists, it
+   * only says to choose them there.)
    * All of that is only remembered until "Back to collection".
    * Every press of the + that puts the song somewhere pays SONG_COINS
    * (the modal's own adds pay nothing).
@@ -1728,8 +1748,24 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function failureText(result) {
+    if (result.error.status === 404) {
+      return 'Couldn\u2019t update ' + failedNames(result.failed) + ': it\u2019s not on your Spotify any more. '
+        + 'Refresh your playlists in Settings and choose the ones for the + again.';
+    }
     return 'Couldn\u2019t update ' + failedNames(result.failed) + ': ' + result.error.message
       + (result.error.status === 429 ? ' - Spotify is limiting requests right now, try again in a while.' : '.');
+  }
+
+  /** The playlists chosen in Settings that have gone missing, named. */
+  function missingNames() {
+    return MusicHub.songPlaylists.missingDefaults().map(function (entry) {
+      return '\u201c' + entry.name + '\u201d';
+    }).join(', ');
+  }
+
+  /** Why the + can't add the song (or not to every playlist), with a link to Settings. */
+  function showSaveMessage(text) {
+    MusicHub.notice.flash(els.saveMessage, text);
   }
 
   function onSaveClick() {
@@ -1741,15 +1777,31 @@ window.MusicHub = window.MusicHub || {};
   /**
    * A + pressed for `song` ({ name, uri }) - the one under the track name
    * or a track list row's (`from`, where the coins fly out of): onto the
-   * Settings playlists; a heart (or no Settings playlists) opens the modal.
+   * Settings playlists; a heart opens the modal. With no Settings
+   * playlists to add to (none chosen, or all gone missing), Spotify isn't
+   * asked at all: a message says to choose them in Settings first.
    */
   function saveToPlaylists(song, from) {
     if (saveBusy) {
       return;
     }
-    if (MusicHub.songPlaylists.isSaved(song.uri) || !MusicHub.songPlaylists.defaultIds().length) {
+    if (MusicHub.songPlaylists.isSaved(song.uri)) {
       openSongDialog(song);
       return;
+    }
+    var missing = missingNames();
+    var several = MusicHub.songPlaylists.missingDefaults().length > 1;
+    if (!MusicHub.songPlaylists.defaultIds().length) {
+      showSaveMessage(missing
+        ? missing + (several ? ' aren\u2019t' : ' isn\u2019t')
+          + ' on your Spotify any more - choose the playlists for the + in Settings first.'
+        : 'Choose the playlists for the + in Settings first.');
+      return;
+    }
+    if (missing) {
+      showSaveMessage('Skipped ' + missing + (several ? ' - they\u2019re' : ' - it\u2019s') + ' not on your Spotify any more.');
+    } else {
+      MusicHub.notice.hide(els.saveMessage);
     }
     setSaveBusy(true, from);
     MusicHub.songPlaylists.addToDefaults(song.uri).then(function (result) {
@@ -1885,6 +1937,7 @@ window.MusicHub = window.MusicHub || {};
   function initSongPlaylists() {
     els.song = document.getElementById('player-song');
     els.save = document.getElementById('player-save');
+    els.saveMessage = document.getElementById('player-save-message');
     els.songDialog = document.getElementById('song-playlists-dialog');
     els.songName = document.getElementById('song-playlists-song');
     els.songSearch = document.getElementById('song-playlists-search');
@@ -1944,6 +1997,7 @@ window.MusicHub = window.MusicHub || {};
     window.clearInterval(listenTimer);
     saveSong = null;
     MusicHub.songPlaylists.forget();
+    MusicHub.notice.hide(els.saveMessage);
     if (els.songDialog.open) {
       els.songDialog.close();
     }

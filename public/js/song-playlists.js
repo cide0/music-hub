@@ -111,9 +111,28 @@ window.MusicHub = window.MusicHub || {};
     return Array.isArray(chosen) ? chosen : [];
   }
 
-  /** The ids chosen in Settings for the + ; stored as { id, name } so a missing one can be named. */
+  /**
+   * Whether a playlist chosen in Settings is gone from the stored list
+   * (deleted on Spotify, or no longer the user's to edit). Before the
+   * playlists are fetched there's no telling, so none is.
+   */
+  function isMissing(entry) {
+    if (entry.id === LIKED_ID || !MusicHub.playlists.list()) {
+      return false;
+    }
+    return !MusicHub.playlists.list().some(function (playlist) { return playlist.id === entry.id; });
+  }
+
+  /** The ids chosen in Settings for the + that are still there to add to. */
   function defaultIds() {
-    return chosenEntries().map(function (entry) { return entry.id; });
+    return chosenEntries().filter(function (entry) {
+      return !isMissing(entry);
+    }).map(function (entry) { return entry.id; });
+  }
+
+  /** The playlists chosen in Settings that have gone missing since: [{ id, name }] - stored with their names for this. */
+  function missingDefaults() {
+    return chosenEntries().filter(isMissing);
   }
 
   /** A limit as Settings may store it: a whole number from 1 to MAX_ROTATION, else null. */
@@ -319,7 +338,10 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** The + : the song onto every playlist chosen in Settings it isn't on yet. */
+  /**
+   * The + : the song onto every playlist chosen in Settings it isn't on
+   * yet - leaving out the ones gone missing (missingDefaults).
+   */
   function addToDefaults(uri) {
     var known = playlistsOf(uri);
     var add = defaultIds().filter(function (id) {
@@ -341,6 +363,7 @@ window.MusicHub = window.MusicHub || {};
     recentFirst: recentFirst,
     noteAdded: noteAdded,
     defaultIds: defaultIds,
+    missingDefaults: missingDefaults,
     playlistsOf: playlistsOf,
     isSaved: isSaved,
     change: change,
