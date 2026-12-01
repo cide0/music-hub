@@ -333,10 +333,14 @@ function wait(ms) {
 }
 
 /** Up to SETLISTFM_MAX_PAGES pages of raw setlist.fm results. */
-async function searchSetlists(artist, cityName) {
+async function searchSetlists(artist, cityName, date) {
   const params = new URLSearchParams({ artistName: artist });
   if (cityName) {
     params.set('cityName', cityName);
+  }
+  if (date) {
+    // setlist.fm takes the date as dd-MM-yyyy.
+    params.set('date', date.split('-').reverse().join('-'));
   }
 
   const results = [];
@@ -353,12 +357,18 @@ async function searchSetlists(artist, cityName) {
 /**
  * Proxies setlist.fm's setlist search so the API key stays server-side.
  * `city` is optional: without it, it's the artist's shows anywhere.
+ * `date` (yyyy-MM-dd, optional) keeps it to the shows of that one day.
  */
 router.get('/api/setlists', async (req, res) => {
   const artist = String(req.query.artist || '').trim();
   const city = String(req.query.city || '').trim();
+  const date = String(req.query.date || '').trim();
   if (!artist) {
     res.status(400).json({ error: 'artist is required' });
+    return;
+  }
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ error: 'date must be yyyy-MM-dd' });
     return;
   }
 
@@ -368,7 +378,7 @@ router.get('/api/setlists', async (req, res) => {
     const cityNames = city ? citySearchNames(city) : [null];
     let results = [];
     for (const cityName of cityNames) {
-      results = await searchSetlists(artist, cityName);
+      results = await searchSetlists(artist, cityName, date || null);
       if (results.length) {
         break;
       }

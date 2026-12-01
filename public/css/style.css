@@ -2075,7 +2075,8 @@ button[aria-disabled='true'] {
 
 .concert-card__role,
 .song__label,
-.history-item__label {
+.history-item__label,
+.past-show__label {
   display: inline-block;
   margin-left: 0.375rem;
   padding: 0.0625rem 0.5rem;
@@ -3467,7 +3468,24 @@ textarea.text-input {
 }
 
 .past-show__artists {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
   font-weight: 600;
+}
+
+/* The name shortens with an ellipsis, so the "Setlist" label stays. */
+.past-show__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.past-show__label {
+  flex: none;
+  margin-left: 0;
 }
 
 .past-show__meta,

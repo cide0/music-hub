@@ -39,6 +39,10 @@ window.MusicHub = window.MusicHub || {};
   var searching = false;
   // The past concert the remove dialog is asking about, while it's open.
   var pendingRemoval = null;
+  // Whether setlist.fm has a setlist with songs for a past show, by
+  // showKey(): true / false once looked up, 'pending' while it's queued.
+  // Looked up again on every page load - nothing of it is stored.
+  var setlistChecks = {};
   // The setlist on screen: { setlist, songs, source } - or null.
   var current = null;
   // Bumped whenever the song list is replaced, so a matching run that is
@@ -196,6 +200,24 @@ window.MusicHub = window.MusicHub || {};
     return image;
   }
 
+  /** One artist's show on one day - what a setlist lookup is about. */
+  function showKey(artist, localDate) {
+    return fold(artist) + '|' + localDate;
+  }
+
+  /** The "Setlist" label on a row whose show setlist.fm already has. */
+  function setlistLabel() {
+    var label = el('span', 'past-show__label', 'Setlist');
+    return label;
+  }
+
+  function addSetlistLabel(item) {
+    var name = item.querySelector('.past-show__artists');
+    if (name && !name.querySelector('.past-show__label')) {
+      name.appendChild(setlistLabel());
+    }
+  }
+
   function renderPastShows() {
     var shows = pastShows();
     var images = artistImages();
@@ -206,10 +228,18 @@ window.MusicHub = window.MusicHub || {};
       // per artist.
       concert.artists.forEach(function (artist) {
         var when = formatDate(concert.localDate) + ' · ' + place(concert.venueName, concert.city);
+        var key = showKey(artist, concert.localDate);
         var item = el('li', 'past-show');
+        item.setAttribute('data-show-key', key);
         item.appendChild(artistAvatar(artist, images));
         var info = el('div', 'past-show__info');
-        info.appendChild(el('span', 'past-show__artists', artist));
+        // The name alone shortens with an ellipsis, so the label stays.
+        var name = el('span', 'past-show__artists');
+        name.appendChild(el('span', 'past-show__name', artist));
+        info.appendChild(name);
+        if (setlistChecks[key] === true) {
+          addSetlistLabel(item);
+        }
         info.appendChild(el('span', 'past-show__meta', when));
         var status = el('span', 'past-show__status', 'Searching…');
         status.hidden = true;
@@ -249,6 +279,53 @@ window.MusicHub = window.MusicHub || {};
       });
     });
     updatePastShowsVisibility();
+  }
+
+  /**
+   * Asks setlist.fm, one show after the other, whether each past show
+   * already has a setlist with songs, and labels the rows that do. By
+   * artist and date alone: an artist plays one show a day, and setlist.fm
+   * may spell the city differently. The server spaces the requests out
+   * (setlist.fm's rate limit); a failed lookup just leaves its row as it is.
+   */
+  function checkPastShowSetlists() {
+    var queue = [];
+    pastShows().forEach(function (concert) {
+      concert.artists.forEach(function (artist) {
+        var key = showKey(artist, concert.localDate);
+        if (setlistChecks[key] === undefined) {
+          setlistChecks[key] = 'pending';
+          queue.push({ key: key, artist: artist, date: concert.localDate });
+        }
+      });
+    });
+
+    return queue.reduce(function (chain, show) {
+      return chain.then(function () {
+        return fetchSetlists(show.artist, null, show.date)
+          .then(function (setlists) {
+            setlistChecks[show.key] = setlists.some(function (setlist) {
+              return setlist.eventDate === show.date && setlist.songs.length > 0
+                && fold(setlist.artistName) === fold(show.artist);
+            });
+          })
+          .catch(function (err) {
+            console.warn('Could not look up the setlist of ' + show.artist + ', ' + show.date, err);
+            // Unknown: a later page load asks again.
+            delete setlistChecks[show.key];
+          })
+          .then(function () {
+            if (setlistChecks[show.key] !== true) {
+              return;
+            }
+            els.pastList.querySelectorAll('.past-show').forEach(function (item) {
+              if (item.getAttribute('data-show-key') === show.key) {
+                addSetlistLabel(item);
+              }
+            });
+          });
+      });
+    }, Promise.resolve());
   }
 
   /** Past concerts give way to an open setlist, and come back once it closes. */
@@ -366,10 +443,14 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  function fetchSetlists(artist, city) {
+  /** `city` and `date` (yyyy-MM-dd) are optional. */
+  function fetchSetlists(artist, city, date) {
     var url = '/api/setlists?artist=' + encodeURIComponent(artist);
     if (city) {
       url += '&city=' + encodeURIComponent(city);
+    }
+    if (date) {
+      url += '&date=' + encodeURIComponent(date);
     }
     return fetch(url).then(function (response) {
       if (response.status === 429) {
@@ -1550,6 +1631,7 @@ window.MusicHub = window.MusicHub || {};
     });
 
     renderPastShows();
+    checkPastShowSetlists();
   });
 
   // Exposed for tests.
