@@ -480,7 +480,7 @@ window.MusicHub = window.MusicHub || {};
         MusicHub.storage.setSetting(SETTING, next.length ? next : null);
         MusicHub.notice.flash(saved, next.length
           ? 'Saved \u2014 the + adds the song to ' + next.length + (next.length === 1 ? ' playlist.' : ' playlists.')
-          : 'Saved \u2014 the + won\u2019t add songs until you choose a playlist here.');
+          : 'Saved \u2014 the + only opens the playlist list now.');
       },
     });
 
