@@ -1165,8 +1165,8 @@ button[aria-disabled='true'] {
   );
   background-size: 300% 100%;
   background-position: 100% 0;
-  /* A step below the page title next to it. */
-  font-size: 1.375rem;
+  /* The same size as the page title next to it. */
+  font-size: 1.25rem;
   font-weight: 700;
   /* Equal-width digits, so the seconds don't make the text jitter. */
   font-variant-numeric: tabular-nums;
@@ -1195,8 +1195,10 @@ button[aria-disabled='true'] {
   }
 }
 
+/* The same size as the other pages' headings (.section-title). */
 .page__header .page__title {
   margin-bottom: 0;
+  font-size: 1.25rem;
 }
 
 .page__summary {
@@ -1241,11 +1243,6 @@ button[aria-disabled='true'] {
 
   .page__meta {
     align-items: flex-start;
-  }
-
-  /* A full-size countdown would wrap over several lines on a phone. */
-  .page__countdown {
-    font-size: 1.125rem;
   }
 }
 
