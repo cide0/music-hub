@@ -473,8 +473,8 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /** A note that fades out on its own (notice.js), shown over the graph. */
-  function showToast(text) {
-    MusicHub.notice.flash(els.toast, text);
+  function showToast(text, error) {
+    MusicHub.notice.flash(els.toast, text, { error: !!error });
   }
 
   function hideToast() {
@@ -490,7 +490,7 @@ window.MusicHub = window.MusicHub || {};
     if (graphVisible) {
       MusicHub.notice.hide(els.message);
       if (text) {
-        showToast(text);
+        showToast(text, error);
       } else {
         hideToast();
       }
@@ -505,12 +505,60 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
-  function showFailed(names) {
-    if (!names.length) {
-      els.failedNotice.hidden = true;
+  /** "A", "A and B", "A, B and C". */
+  function joinNames(names) {
+    if (names.length < 2) {
+      return names.join('');
+    }
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+
+  /**
+   * The artists whose similar artists couldn't be fetched, grouped by why -
+   * one sentence per reason, so it's clear which ones an update can still
+   * fix. `failed` holds { name, reason } (failureReason()).
+   */
+  function showFailed(failed) {
+    if (!failed.length) {
+      MusicHub.notice.hide(els.failedNotice);
       return;
     }
-    MusicHub.notice.flash(els.failedNotice, "Couldn't fetch similarity data for: " + names.join(', '));
+    var byReason = {};
+    failed.forEach(function (entry) {
+      (byReason[entry.reason] = byReason[entry.reason] || []).push(entry.name);
+    });
+    var retry = ' - update the graph to try again.';
+    var sentences = [];
+    // Not about the artists at all: every lookup fails the same way, so the
+    // names would only bury the reason.
+    if (byReason.pro) {
+      sentences.push('Last.fm now only answers similar-artist lookups for API keys '
+        + 'whose account has a Last.fm Pro subscription, so '
+        + byReason.pro.length + (byReason.pro.length === 1 ? ' artist' : ' artists')
+        + ' got no similar artists.');
+    }
+    if (byReason.key) {
+      sentences.push('Last.fm rejected the app\'s API key (invalid or suspended), so '
+        + byReason.key.length + (byReason.key.length === 1 ? ' artist' : ' artists')
+        + ' got no similar artists.');
+    }
+    if (byReason.unknown) {
+      sentences.push('Last.fm doesn\'t know ' + joinNames(byReason.unknown)
+        + ', so there are no similar artists to connect '
+        + (byReason.unknown.length === 1 ? 'it' : 'them') + ' with.');
+    }
+    if (byReason.rateLimited) {
+      sentences.push('Last.fm turned away too many requests for '
+        + joinNames(byReason.rateLimited) + retry);
+    }
+    if (byReason.offline) {
+      sentences.push('No connection while fetching similar artists for '
+        + joinNames(byReason.offline) + retry);
+    }
+    if (byReason.lastfm) {
+      sentences.push('Last.fm couldn\'t answer for ' + joinNames(byReason.lastfm) + retry);
+    }
+    MusicHub.notice.flash(els.failedNotice, sentences.join(' '), { error: true });
   }
 
   /** The round refresh button: its icon turning while busy, its name saying so. */
@@ -629,10 +677,46 @@ window.MusicHub = window.MusicHub || {};
     return fetch('/api/similar-artists?artist=' + encodeURIComponent(name), { signal: signal })
       .then(function (response) {
       if (!response.ok) {
-        throw new Error('request failed with ' + response.status);
+        // Last.fm's error code, passed on by the proxy, says why
+        // (failureReason()).
+        return response.json().catch(function () {
+          return {};
+        }).then(function (body) {
+          var err = new Error(body.error || 'request failed with ' + response.status);
+          err.status = response.status;
+          err.code = body.code || null;
+          throw err;
+        });
       }
       return response.json();
     });
+  }
+
+  /**
+   * Why one artist's similarity lookup failed, for the failed-artists
+   * notice: Last.fm not knowing the artist, its rate limit, the API key
+   * (invalid, suspended, or its account without the Pro subscription a
+   * method needs), no connection, or Last.fm (or the server) failing.
+   */
+  function failureReason(err) {
+    var code = err && err.code;
+    if (code === 6) {
+      return 'unknown';
+    }
+    if (code === 29) {
+      return 'rateLimited';
+    }
+    if (code === 33) {
+      return 'pro';
+    }
+    if (code === 10 || code === 26) {
+      return 'key';
+    }
+    // fetch() itself rejects (TypeError) when the request never got through.
+    if (err && !err.status) {
+      return 'offline';
+    }
+    return 'lastfm';
   }
 
   /**
@@ -671,7 +755,7 @@ window.MusicHub = window.MusicHub || {};
             }).catch(function (err) {
               if (!run.cancelled) {
                 console.warn('Last.fm lookup failed for ' + job.artist.name, err);
-                failed.push(job.artist.name);
+                failed.push({ name: job.artist.name, reason: failureReason(err) });
               }
             }).then(function () {
               return run.cancelled ? null : delay(REQUEST_DELAY_MS);
@@ -1037,15 +1121,25 @@ window.MusicHub = window.MusicHub || {};
   /** With no graph there is nothing to frame, explain or control. */
   /**
    * Before there is a graph the progress bar belongs in the page flow, full
-   * width; once the graph is up it moves into the left-hand controls.
+   * width; once the graph is up it moves into the left-hand controls. So
+   * does the failed-artists notice: left in the page flow it would sit
+   * under the controls, out of sight.
    */
   function placeStatusBar() {
     if (graphVisible) {
       if (els.status.parentNode !== els.overlayLeft) {
         els.overlayLeft.insertBefore(els.status, els.toast);
       }
-    } else if (els.status.parentNode !== els.statusSlot) {
-      els.statusSlot.appendChild(els.status);
+      if (els.failedNotice.parentNode !== els.overlayLeft) {
+        els.overlayLeft.appendChild(els.failedNotice);
+      }
+    } else {
+      if (els.status.parentNode !== els.statusSlot) {
+        els.statusSlot.appendChild(els.status);
+      }
+      if (els.failedNotice.parentNode !== els.message.parentNode) {
+        els.message.parentNode.insertBefore(els.failedNotice, els.message);
+      }
     }
   }
 

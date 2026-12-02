@@ -812,6 +812,19 @@ button[aria-disabled='true'] {
   font-size: 0.875rem;
 }
 
+.graph-toast.notice--error {
+  color: var(--color-error);
+}
+
+/* The failed-artists notice, moved into the left-hand controls once the
+   graph is up (followed-artists-graph.js) - in the page flow it would sit
+   under them. Its text wraps instead of widening the panel. */
+.graph-overlay--left .notice {
+  max-width: 26rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
 /* Any message that fades out on its own (notice.js): every page's notes,
    warnings and errors. */
 .fade-message {

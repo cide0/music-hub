@@ -140,8 +140,18 @@ router.get('/api/similar-artists', async (req, res) => {
 
     if (!response.ok || data.error) {
       // Last.fm reports its own errors in the body, often with status 200.
-      res.status(response.status === 200 ? 502 : response.status).json({
+      // Its error code goes along (6: an artist it doesn't know, 29: its rate
+      // limit, 33: a method that needs Last.fm Pro, ...) so the page can say
+      // which it was.
+      let status = response.status === 200 ? 502 : response.status;
+      if (data.error === 6) {
+        status = 404;
+      } else if (data.error === 29) {
+        status = 429;
+      }
+      res.status(status).json({
         error: data.message || `Last.fm request failed (${response.status})`,
+        code: data.error || null,
       });
       return;
     }
