@@ -29,15 +29,15 @@ window.MusicHub = window.MusicHub || {};
    * gold with the app's gold shine sweeping across it and over its name.
    */
   var PRIZES = [
-    { id: 'coins-500', kind: 'coins', coins: 500, weight: 25, tier: 'common', fill: 'var(--color-purple-800)' },
-    { id: 'coins-7500', kind: 'coins', coins: 7500, weight: 5, tier: 'jackpot', fill: 'var(--color-purple-500)' },
-    { id: 'coins-1000', kind: 'coins', coins: 1000, weight: 20, tier: 'common', fill: 'var(--color-purple-700)' },
-    { id: 'respins', kind: 'respins', respins: 3, weight: 5, tier: 'rare', fill: 'var(--color-purple-300)', label: ['3 Respins'] },
-    { id: 'mystery', kind: 'mystery', weight: 15, tier: 'good', fill: 'var(--color-purple-600)', label: ['Mystery', 'Vinyl'] },
-    { id: 'coins-5000', kind: 'coins', coins: 5000, weight: 6, tier: 'epic', fill: 'var(--color-purple-400)' },
-    { id: 'nothing', kind: 'nothing', weight: 10, tier: 'none', fill: 'var(--color-black)', label: ['Nothing'] },
-    { id: 'exclusive', kind: 'exclusive', weight: 4, tier: 'legendary', fill: 'gold', label: ['Exclusive'] },
-    { id: 'coins-2500', kind: 'coins', coins: 2500, weight: 10, tier: 'rare', fill: 'var(--rarity-purple)' },
+    { id: 'coins-500', kind: 'coins', coins: 500, weight: 27.5, tier: 'common', fill: 'var(--color-purple-800)' },
+    { id: 'coins-7500', kind: 'coins', coins: 7500, weight: 4, tier: 'jackpot', fill: 'var(--color-purple-500)' },
+    { id: 'coins-750', kind: 'coins', coins: 750, weight: 17.5, tier: 'common', fill: 'var(--color-purple-700)' },
+    { id: 'respins', kind: 'respins', respins: 3, weight: 4, tier: 'rare', fill: 'var(--color-purple-300)', label: ['3 Respins'] },
+    { id: 'mystery', kind: 'mystery', weight: 12.5, tier: 'good', fill: 'var(--color-purple-600)', label: ['Mystery', 'Vinyl'] },
+    { id: 'coins-5000', kind: 'coins', coins: 5000, weight: 5, tier: 'epic', fill: 'var(--color-purple-400)' },
+    { id: 'nothing', kind: 'nothing', weight: 18.5, tier: 'none', fill: 'var(--color-black)', label: ['Nothing'] },
+    { id: 'exclusive', kind: 'exclusive', weight: 3, tier: 'legendary', fill: 'gold', label: ['Exclusive'] },
+    { id: 'coins-2500', kind: 'coins', coins: 2500, weight: 8, tier: 'rare', fill: 'var(--rarity-purple)' },
   ];
 
   // What a won prize pays instead, when there's nothing left to win: every
@@ -50,7 +50,7 @@ window.MusicHub = window.MusicHub || {};
   // longer each step up, the jackpot pouring on and on.
   var COIN_SHOWERS = [
     [0, 30, 900],
-    [1000, 55, 1400],
+    [750, 55, 1400],
     [2500, 90, 2200],
     [5000, 140, 3400],
     [7500, 220, 6500],
@@ -373,10 +373,11 @@ window.MusicHub = window.MusicHub || {};
     return use;
   }
 
-  // Every label the same size: as big as the narrowest slice (Exclusive) allows.
-  var LABEL_SIZE = Math.min(12, Math.min.apply(null, slices.map(function (slice) {
-    return slice.size;
-  })) * 0.62);
+  // Every label the same size, fixed rather than scaled with the slices: at
+  // 8.2 the longest names (Exclusive, 3 Respins) fit inside their slices
+  // down to 3%, with a little room - check them on the wheel before
+  // narrowing one further.
+  var LABEL_SIZE = 8.2;
 
   /*
    * The selected tab's turning gold frame in the Gold Navbar (style.css,
