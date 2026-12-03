@@ -7892,9 +7892,898 @@ button.turntable__power:focus-visible {
   }
 }
 
-/* The Pressing page, until its shelf and mold arrive. */
-.pressing__summary {
+/* ------------------------------------------------------------- pressing */
+
+/* The Pressing page (pressing.js): the mold column on the left, the
+   tabbed panel (Parts shelf / Your pressings) on the right - stacked,
+   mold first, where the navbar folds into the hamburger. */
+.pressing__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.pressing__build {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.pressing__build .section-header {
+  margin-bottom: 0;
+}
+
+/* The mold: a round press bed, the record as it's built lying in it. */
+.mold {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--color-surface-raised) 0 60%, var(--color-surface) 72%, var(--color-black) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    inset 0 6px 22px color-mix(in srgb, var(--color-black) 80%, transparent);
+  outline-offset: 4px;
+  transition: box-shadow 0.2s ease;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mold__record {
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 50%;
+}
+
+.mold__record .vinyl {
+  inset: 0;
+}
+
+/* Nothing placed yet: Standard Black with a dashed outline and the hint. */
+.mold__record::after {
+  content: '';
+  position: absolute;
+  inset: -2.2%;
+  border: 2px dashed transparent;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: border-color 0.2s ease;
+}
+
+.mold--empty .mold__record::after {
+  border-color: var(--color-purple-300);
+}
+
+.mold__hint {
+  position: absolute;
+  bottom: 17%;
+  left: 50%;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--color-surface) 85%, transparent);
+  color: var(--color-text-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.mold--empty .mold__hint {
+  opacity: 1;
+}
+
+/* A tile dragged over it: the bed lights up to take it. */
+.mold--over {
+  box-shadow:
+    inset 0 0 0 2px var(--color-accent),
+    inset 0 6px 22px color-mix(in srgb, var(--color-black) 80%, transparent),
+    0 0 30px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+.mold--over .mold__record::after {
+  border-color: var(--color-accent);
+}
+
+/* A selected pattern or shard turns by dragging round the middle - which,
+   on a touch screen, mustn't scroll the page instead. */
+.mold--turnable {
+  touch-action: none;
+  cursor: grab;
+}
+
+.mold.is-turning {
+  cursor: grabbing;
+}
+
+/* The selected part, outlined on the mold, with its handle on the rim. */
+.mold__overlay {
+  position: absolute;
+  inset: 4.5%;
+  width: 91%;
+  height: 91%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mold__outline {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 3px var(--color-accent));
+}
+
+.mold__handle-line {
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.mold__handle {
+  fill: var(--color-accent);
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+/* A part seating, and a drop refused. */
+.mold.is-seating .mold__record {
+  animation: mold-seat 0.28s ease-out;
+}
+
+@keyframes mold-seat {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.985); }
+  100% { transform: scale(1); }
+}
+
+.is-shaking {
+  animation: pressing-shake 0.4s ease-in-out;
+}
+
+@keyframes pressing-shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -7px 0; }
+  40% { translate: 6px 0; }
+  60% { translate: -4px 0; }
+  80% { translate: 2px 0; }
+}
+
+.mold__message {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mold__tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* Name, Press vinyl and, when the coins don't reach, why not. */
+.press {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.press__label {
   color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.press__name {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.press__button {
+  width: 100%;
+}
+
+.press__button .price {
+  gap: 0.25rem;
+}
+
+.press__button .price .coin {
+  width: 20px;
+  height: 20px;
+}
+
+.press--short .press__button {
+  filter: grayscale(1);
+  opacity: 0.62;
+}
+
+.press__short {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* The recipe: everything in the mold, top layer first. */
+.recipe__title {
+  margin: 0.5rem 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.recipe__empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.recipe__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+}
+
+.recipe-row--selected {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface-new);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.recipe-row__select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem 0.375rem;
+  border: none;
+  border-radius: calc(var(--radius-card) - 4px);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recipe-row__preview {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.recipe-row__preview .vinyl {
+  inset: 0;
+}
+
+.recipe-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.recipe-row__name {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recipe-row--shard .recipe-row__name {
+  color: var(--item-shard-gold);
+}
+
+.recipe-row__meta {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.recipe-row__actions {
+  display: flex;
+  flex: none;
+  gap: 0.125rem;
+}
+
+.recipe-row__action {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0.25rem;
+  border-color: transparent;
+}
+
+.recipe-row__action svg {
+  width: 18px;
+  height: 18px;
+}
+
+.recipe-row__action:disabled {
+  color: var(--color-disabled-text);
+  opacity: 0.5;
+}
+
+/* The right panel: two tabs, the shelf and Your pressings. */
+.pressing__panel {
+  min-width: 0;
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+}
+
+.panel-tabs {
+  display: flex;
+  margin: 0 -1rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.panel-tabs__tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 0.5rem 1rem;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.panel-tabs__tab:hover {
+  color: var(--color-text);
+}
+
+.panel-tabs__tab[aria-selected='true'] {
+  color: var(--color-text);
+  box-shadow: inset 0 -3px 0 var(--color-accent);
+}
+
+/* The shelf's category tabs: scroll sideways when they don't fit. */
+.shelf__tabs {
+  display: flex;
+  gap: 0.25rem;
+  max-width: 100%;
+  margin-bottom: 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.shelf__tabs[hidden] {
+  display: none;
+}
+
+.shelf__tab {
+  flex: none;
+}
+
+.shelf__tab-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf__tab-new {
+  color: var(--item-shard-gold);
+}
+
+.shelf__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+  margin-bottom: 0.875rem;
+}
+
+.shelf__toolbar[hidden] {
+  display: none;
+}
+
+.shelf__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.shelf__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.shelf__trade-open {
+  min-height: 40px;
+  padding: 0.25rem 1rem;
+}
+
+.shelf__trade-needs {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.shelf__trade-needs[hidden] {
+  display: none;
+}
+
+.shelf__empty,
+.shelf__no-match,
+.pressings__empty {
+  margin: 0 0 1rem;
+  color: var(--color-text-soft);
+  line-height: 1.5;
+}
+
+.pressings__empty {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+/* The tiles: the whole shelf scrolls within the panel on wide screens, so
+   the mold stays in reach while dragging. */
+.shelf__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  align-content: start;
+  gap: 0.625rem;
+}
+
+@media (min-width: 901px) {
+  .shelf__grid {
+    max-height: calc(100vh - var(--navbar-height) - 15rem);
+    min-height: 240px;
+    padding: 0.25rem;
+    margin: -0.25rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.part-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.5rem 0.5rem 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: border-color 0.15s ease, transform 0.15s ease, opacity 0.2s ease;
+}
+
+/* The thin bar along the bottom: accent purple for a part, gold for a shard. */
+.part-tile::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background-color: var(--color-accent);
+}
+
+.part-tile--shard::after {
+  background-color: var(--item-shard-gold);
+}
+
+@media (hover: hover) {
+  .part-tile:hover {
+    border-color: var(--color-accent);
+  }
+
+  .part-tile--shard:hover {
+    border-color: var(--item-shard-gold);
+  }
+}
+
+.part-tile__preview {
+  position: relative;
+  width: 100%;
+  max-width: 96px;
+  aspect-ratio: 1;
+}
+
+.part-tile__preview .vinyl {
+  inset: 4%;
+}
+
+.part-tile__name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.part-tile__count {
+  min-height: 1.1em;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A shard drawn on its own: the faint outline of the whole record behind
+   it, so even a dark sliver shows where on the record it sits. */
+.part-tile--shard .part-tile__preview::before,
+.recipe-row--shard .recipe-row__preview::before,
+.trade__slot--shard .trade__slot-preview::before {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border: 1px dashed color-mix(in srgb, var(--color-text) 22%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, transparent 0 33%, color-mix(in srgb, var(--color-text) 7%, transparent) 34%);
+}
+
+.recipe-row--shard .recipe-row__preview::before,
+.trade__slot--shard .trade__slot-preview::before {
+  inset: 0;
+}
+
+/* The Concert cards' "New" tag, smaller; gold on a shard. */
+.part-tile__tag {
+  position: absolute;
+  top: 0.375rem;
+  left: 0.375rem;
+  z-index: 1;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-black) 55%, transparent);
+}
+
+.part-tile--shard .part-tile__tag {
+  background-color: var(--item-shard-gold);
+  color: var(--color-black);
+}
+
+/* All its copies in the mold (or, trading up, in the slots). */
+.part-tile--out {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+/* Picked up on a touch screen, about to be dragged. */
+.part-tile--held {
+  border-color: var(--color-accent);
+  transform: scale(0.95);
+}
+
+/* Landed on the shelf while the page is open (or out of a trade-up). */
+.part-tile--arrived {
+  animation: part-tile-arrived 0.6s ease-out;
+}
+
+@keyframes part-tile-arrived {
+  0% { transform: scale(1); box-shadow: 0 0 0 color-mix(in srgb, var(--item-glow) 0%, transparent); }
+  35% { transform: scale(1.08); box-shadow: 0 0 24px color-mix(in srgb, var(--item-glow) 70%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 color-mix(in srgb, var(--item-glow) 0%, transparent); }
+}
+
+/* The tile's preview following the pointer while it's dragged. */
+.part-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1001;
+  width: 84px;
+  height: 84px;
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--color-black) 70%, transparent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--item-glow) 60%, transparent));
+  pointer-events: none;
+}
+
+.part-ghost--shard {
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--color-black) 70%, transparent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--item-shard-gold) 70%, transparent));
+}
+
+.part-ghost .vinyl {
+  inset: 0;
+}
+
+.is-dragging-part,
+.is-dragging-part * {
+  cursor: grabbing !important;
+}
+
+/* Trading up: five slots over the shelf, its spares below. */
+.trade {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--item-glow) 45%, var(--color-border));
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface-new);
+}
+
+.trade[hidden] {
+  display: none;
+}
+
+.trade__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.trade__hint {
+  margin: 0.25rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.trade__stage {
+  position: relative;
+  margin: 1rem 0;
+}
+
+.trade__slots {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade__slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.trade__slot:disabled {
+  cursor: default;
+}
+
+.trade__slot--filled {
+  border-style: solid;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--item-glow) 40%, transparent);
+}
+
+.trade__slot--shard {
+  border-color: var(--item-shard-gold);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--item-shard-gold) 45%, transparent);
+}
+
+.trade__slot-preview {
+  position: absolute;
+  inset: 4px;
+}
+
+.trade__slot-preview .vinyl,
+.trade__result-preview .vinyl {
+  inset: 0;
+}
+
+.trade__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* The five spinning together into a ball, its burst, the new item. */
+.trade__orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-glow) 55%, transparent),
+    0 0 14px color-mix(in srgb, var(--item-glow) 65%, transparent);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.trade__orb--shard {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-shard-gold) 75%, transparent),
+    0 0 16px color-mix(in srgb, var(--item-shard-gold) 75%, transparent);
+}
+
+.trade__orb .vinyl {
+  inset: 4px;
+}
+
+.trade__ball {
+  position: absolute;
+  z-index: 3;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--color-text) 0 18%, var(--color-purple-200) 40%, color-mix(in srgb, var(--color-accent) 60%, transparent) 65%, transparent 72%);
+  box-shadow: 0 0 30px 8px color-mix(in srgb, var(--item-glow) 65%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.3);
+}
+
+.trade__ball--burst {
+  animation: trade-burst 0.45s ease-out forwards;
+}
+
+@keyframes trade-burst {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3);
+  }
+}
+
+.trade__ring {
+  position: absolute;
+  z-index: 3;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--item-glow);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: trade-ring 0.6s ease-out forwards;
+}
+
+.trade__ring--shard {
+  border-color: var(--item-shard-gold);
+}
+
+@keyframes trade-ring {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.2);
+  }
+}
+
+/* The new item's card, like a drop's: purple glow, gold with sparkles for a shard. */
+.trade__result {
+  position: absolute;
+  z-index: 4;
+  width: 96px;
+  height: 96px;
+  border-radius: 18px;
+  background-color: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-glow) 55%, transparent),
+    0 0 26px color-mix(in srgb, var(--item-glow) 70%, transparent);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.trade__result--shard {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-shard-gold) 75%, transparent),
+    0 0 30px color-mix(in srgb, var(--item-shard-gold) 75%, transparent);
+}
+
+.trade__result-preview {
+  position: absolute;
+  inset: 8px;
+}
+
+.trade__result-name {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  width: max-content;
+  max-width: min(80vw, 18rem);
+  margin: 0;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  color: var(--color-purple-100);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.trade__result--shard .trade__result-name {
+  color: var(--item-shard-gold);
+}
+
+.trade__result .item-flight__sparkle:nth-child(2) { top: -6px; left: 14px; }
+.trade__result .item-flight__sparkle:nth-child(3) { top: 18px; right: -6px; }
+.trade__result .item-flight__sparkle:nth-child(4) { bottom: -5px; left: 46px; }
+.trade__result .item-flight__sparkle:nth-child(5) { bottom: 24px; left: -6px; }
+
+/* The card flying from the trade-up onto its tile. */
+.trade__flyer {
+  position: fixed;
+  z-index: 1001;
+}
+
+.trade__flyer .trade__result-name {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .pressing__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .shelf__grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .trade__slots {
+    gap: 0.375rem;
+  }
+
+  .trade__slot {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mold.is-seating .mold__record,
+  .is-shaking,
+  .part-tile--arrived,
+  .trade__ball--burst,
+  .trade__ring {
+    animation: none;
+  }
 }
 
 /* ------------------------------------------------------------ name styles */

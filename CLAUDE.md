@@ -122,7 +122,11 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      the one-off backfill for albums already rated - the
                      items live in the `store` key's `pressing`, through
                      wallet.js's loadPressing / updatePressing),
-                     sfx.js (synthesised sounds; item() = the item sound),
+                     sfx.js (synthesised sounds; item() = the item sound,
+                     pressing = the Pressing page's mold and trade-up),
+                     pressing.js (the Pressing page: the mold, its
+                     draft in store.pressing.draft, the parts shelf with
+                     its New labels, trading up),
                      rating-dialog.js (the Edit rating modal: Albums'
                      history pen + the Collection's rating pill; only
                      Albums also asks owned on vinyl / CD - the entry's

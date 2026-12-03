@@ -56,7 +56,11 @@ There is no database, so everything the app saves is stored in your browser. On 
   - With the record player switched off, you can also pick the record up off the platter and drag it anywhere: let go, and it lifts onto the top of the jukebox wheel, which then waits for you. Drag or swipe the wheel sideways to turn through your records (or use the arrow keys or the mouse wheel), tap a record further round to turn it to the top, and tap the record at the top to drop it onto the platter and start its album. Tapping anywhere else, or Escape, puts the record back. On phones and narrow windows, where the arrows would cover the record player, this is the way to change records.
   - Add the song that's currently playing to your playlists right from the record player.
   - Playlists can be set to rotate, so they only keep your newest songs.
-- **Pressing:** Build your own records out of parts. Every item you earn (see below) lands here; the page's mold and pressing are on their way.
+- **Pressing:** Build your own records out of parts. Every item you earn (see below) lands on the page's parts shelf.
+  - The shelf has tabs for bases, patterns, effects and rare shards, a search (name, colour or family), a **New** filter, and counts how many of the 3,700 items you've collected. Items you got since your last visit wear a New tag.
+  - Drag a part onto the round mold (or tap it, or press Enter on it): one base, up to 3 patterns, 12 shards and 3 effects. Select a pattern or shard in the recipe list (or on the mold) to turn it by dragging round the mold, with the ⟲ / ⟳ buttons or the arrow keys, and move it up or down its stack. Remix rolls new marbling, splatter and break edges; Clear sends everything back.
+  - The record gets a name from its parts until you give it your own, and the half-built record is kept when you leave or reload. Pressing it (500 coins) is on its way.
+  - **Trade up:** five spare copies (beyond the first of each item, not counting the mold's) turn into one new random item.
 - **Settings:** Export and import your data, choose the Concerts page's cities, manage the Google login and Drive sync, set your Gallery folder, Spotify playlists and Discogs username, and turn the sound effects on or off (and, while an album plays on the record player, the coin and item sounds on their own).
 - **External tools:** The navbar also links to some other Spotify tools I like to use (including my own [Spotify Video Matcher](https://github.com/cide0/spotify-video-matcher)).
 

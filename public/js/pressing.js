@@ -1,38 +1,2062 @@
 /*
  * The Pressing page (/pressing): where the items earned around the app
- * (vinyl-parts.js grant()) are built into records. Opening it clears the
- * navbar's badge of new items; while it's open, items arriving still fly to
- * its tab but don't count on the badge.
+ * (vinyl-parts.js grant()) are built into records.
+ *
+ * Left, the mold: the record as it's built (vinyl.js renderCustom, with
+ * the blank Test Pressing label), still; Remix and Clear; its name; Press
+ * vinyl; and the recipe - everything placed, top layer first, to select,
+ * turn, move up or down its stack, or send back. Right, a panel with two
+ * tabs: the parts shelf (category tabs, search, the New toggle, the
+ * collected count, Trade up, a tile per item) and Your pressings.
+ *
+ * The half-built record is the draft, stored in store.pressing.draft as it
+ * changes ({ name, recipe }, name null while it's the automatic one), so
+ * it survives a reload or a switch of device; the parts in it count as in
+ * use on the shelf. Opening the page clears the navbar's badge; the New
+ * labels (store.pressing.fresh) are cleared when the page is left, or a
+ * tile's as soon as one of its copies goes in the mold.
+ *
+ * Step 5 (pressing itself) plugs in at press() below; the mold's state is
+ * `draft`, drawn by renderMold() and stored by saveDraft().
  */
 window.MusicHub = window.MusicHub || {};
 
 (function (MusicHub) {
   'use strict';
 
-  function plural(count, one, many) {
-    return count + ' ' + (count === 1 ? one : many);
+  // Must stay in sync with the price in views/pressing.ejs (button and
+  // first-paint check).
+  var PRESS_PRICE = 500;
+  // The most of each kind one record holds; the base is always one.
+  var LIMITS = { patterns: 3, shards: 12, effects: 3 };
+  var SLOT_OF = { base: 'base', pattern: 'patterns', shard: 'shards', effect: 'effects' };
+  var KIND_OF = { patterns: 'pattern', shards: 'shard', effects: 'effect' };
+  var LIMIT_TEXT = { patterns: '3 patterns max', shards: '12 shards max', effects: '3 effects max' };
+  var CATEGORIES = [
+    { kind: 'base', label: 'Bases', one: 'base', many: 'bases' },
+    { kind: 'pattern', label: 'Patterns', one: 'pattern', many: 'patterns' },
+    { kind: 'effect', label: 'Effects', one: 'effect', many: 'effects' },
+    { kind: 'shard', label: 'Shards', one: 'shard', many: 'shards' },
+  ];
+  var NAME_MAX = 40;
+  // Turning: dragging snaps to this (Shift: free), the ⟲ / ⟳ buttons turn
+  // by STEP, an arrow key by KEY_STEP (Shift: STEP); a tick at every STEP.
+  var SNAP = 5;
+  var STEP = 15;
+  var KEY_STEP = 5;
+  // Trading up: this many spare copies make one new item.
+  var TRADE_SIZE = 5;
+  // Dragging a tile: on touch only after holding it this long (so a swipe
+  // scrolls), with a mouse or pen once it's moved this far.
+  var HOLD_MS = 350;
+  var DRAG_PX = 6;
+  var TOUCH_SLOP_PX = 10;
+  // Typing the name or turning by keys is saved after this pause.
+  var SAVE_DELAY_MS = 400;
+
+  var parts = MusicHub.vinylParts;
+  var wallet = MusicHub.wallet;
+  var vinyl = MusicHub.vinyl;
+  var STANDARD = parts.STANDARD_BLACK;
+
+  var els = {};
+
+  // The half-built record: { name: string | null, recipe }.
+  var draft = { name: null, recipe: emptyRecipe() };
+  // The part selected on the mold / in the recipe: { slot, index } or null.
+  var selected = null;
+  // The panel's tab ('shelf' | 'pressings') and the shelf's - for this visit only.
+  var panel = 'shelf';
+  var category = 'base';
+  var query = '';
+  var onlyNew = false;
+  /*
+   * The New labels. `visitNew`: the copies new on this visit, by id (the
+   * tags shown, and what sorts first); `placed`: ids whose tag went as a
+   * copy was put in the mold; `ack`: the copies in store.pressing.fresh
+   * this page has shown, taken off it when the page is left.
+   */
+  var visitNew = {};
+  var placed = {};
+  var ack = {};
+  // The trade-up while it's open: { slots: [ids] }; `trading` while it plays.
+  var trade = null;
+  var trading = false;
+  // A shelf tile per item id, kept (with its drawn preview) for the visit.
+  var tiles = {};
+  var previewObserver = null;
+  var saveTimer = 0;
+  var lastAuto = '';
+  // A click straight after a drag isn't a tap.
+  var swallowClick = false;
+
+  /* ----------------------------------------------------------- helpers */
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = text;
+    }
+    return node;
   }
 
-  /** How many items are on the shelf, and how many different ones. */
-  function renderSummary() {
-    var node = document.getElementById('pressing-summary');
-    if (!node) {
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function wait(ms) {
+    return new Promise(function (resolve) {
+      window.setTimeout(resolve, ms);
+    });
+  }
+
+  function format(count) {
+    return Number(count).toLocaleString('en-US');
+  }
+
+  function plural(count, one, many) {
+    return format(count) + ' ' + (count === 1 ? one : many);
+  }
+
+  function sound(name, a, b) {
+    var sounds = MusicHub.sfx && MusicHub.sfx.pressing;
+    if (sounds && sounds[name]) {
+      sounds[name](a, b);
+    }
+  }
+
+  function newSeed() {
+    return Math.random().toString(36).slice(2, 10);
+  }
+
+  function normalAngle(angle) {
+    var value = Math.round(Number(angle) * 10) / 10 % 360;
+    return value < 0 ? value + 360 : value;
+  }
+
+  function emptyRecipe() {
+    return { base: STANDARD, patterns: [], shards: [], effects: [] };
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  /** Whether the mold holds nothing from the shelf (Standard Black alone). */
+  function isEmpty(recipe) {
+    return recipe.base === STANDARD && !recipe.patterns.length && !recipe.shards.length && !recipe.effects.length;
+  }
+
+  /** How many copies of each item `recipe` uses, by id (Standard Black not counted). */
+  function inUse(recipe) {
+    var use = {};
+    function count(id) {
+      use[id] = (use[id] || 0) + 1;
+    }
+    if (recipe.base && recipe.base !== STANDARD) {
+      count(recipe.base);
+    }
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      recipe[slot].forEach(function (entry) {
+        count(entry.part);
+      });
+    });
+    return use;
+  }
+
+  function entryAt(slot, index) {
+    if (slot === 'base') {
+      return { part: draft.recipe.base };
+    }
+    return draft.recipe[slot] && draft.recipe[slot][index] ? draft.recipe[slot][index] : null;
+  }
+
+  function turnable(slot) {
+    return slot === 'patterns' || slot === 'shards';
+  }
+
+  function selectedEntry() {
+    return selected ? entryAt(selected.slot, selected.index) : null;
+  }
+
+  /* ------------------------------------------------------------- draft */
+
+  /**
+   * A stored draft made safe: known parts of the right kind in each slot,
+   * within the limits, the same effect only once, and no more copies than
+   * `owned` holds (the rest dropped, from the top down).
+   */
+  function cleanDraft(stored, owned) {
+    var recipe = emptyRecipe();
+    var source = stored && stored.recipe && typeof stored.recipe === 'object' ? stored.recipe : {};
+    var use = {};
+    function take(id) {
+      if ((use[id] || 0) >= (owned[id] || 0)) {
+        return false;
+      }
+      use[id] = (use[id] || 0) + 1;
+      return true;
+    }
+    var base = parts.item(source.base);
+    if (base && base.kind === 'base' && !base.standard && take(base.id)) {
+      recipe.base = base.id;
+    }
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      (Array.isArray(source[slot]) ? source[slot] : []).forEach(function (entry) {
+        var item = entry && parts.item(entry.part);
+        if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]) {
+          return;
+        }
+        if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
+          return;
+        }
+        if (!take(item.id)) {
+          return;
+        }
+        var clean = { part: item.id, seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : newSeed() };
+        if (slot !== 'effects') {
+          clean.angle = normalAngle(Number(entry.angle) || 0);
+        }
+        recipe[slot].push(clean);
+      });
+    });
+    var name = stored && typeof stored.name === 'string' && stored.name.trim() ? stored.name.slice(0, NAME_MAX) : null;
+    return { name: name, recipe: recipe };
+  }
+
+  /**
+   * Stores the draft now - with `also(pressing)`, more to change in the
+   * same `store` write (a tile's New label going).
+   */
+  function saveDraft(also) {
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    var stored = isEmpty(draft.recipe) && !draft.name ? null : clone(draft);
+    wallet.updatePressing(function (pressing) {
+      pressing.draft = stored;
+      if (also) {
+        also(pressing);
+      }
+      return true;
+    });
+  }
+
+  /** Stores the draft after a short pause (typing, turning by keys). */
+  function saveSoon() {
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(function () {
+      saveDraft();
+    }, SAVE_DELAY_MS);
+  }
+
+  /* -------------------------------------------------------------- name */
+
+  /** "Teal Translucent With Gold Marble & 4 Shards": the record's name from its parts. */
+  function autoName(recipe) {
+    if (isEmpty(recipe)) {
+      return '';
+    }
+    var base = recipe.base === STANDARD ? 'Black' : parts.item(recipe.base).name;
+    function names(slot) {
+      var out = [];
+      recipe[slot].forEach(function (entry) {
+        var name = parts.item(entry.part).name;
+        if (out.indexOf(name) === -1) {
+          out.push(name);
+        }
+      });
+      return out;
+    }
+    var shards = recipe.shards.length ? [plural(recipe.shards.length, 'Shard', 'Shards')] : [];
+    var patterns = names('patterns');
+    var effects = names('effects');
+    function build(list) {
+      if (!list.length) {
+        return base;
+      }
+      var head = list.slice(0, -1);
+      return base + ' With ' + (head.length ? head.join(', ') + ' & ' : '') + list[list.length - 1];
+    }
+    var name = build(patterns.concat(effects, shards));
+    // Too long: the patterns, then the effects, counted rather than named.
+    if (name.length > NAME_MAX && patterns.length > 1) {
+      patterns = [plural(recipe.patterns.length, 'Pattern', 'Patterns')];
+      name = build(patterns.concat(effects, shards));
+    }
+    if (name.length > NAME_MAX && effects.length) {
+      effects = [plural(recipe.effects.length, 'Effect', 'Effects')];
+      name = build(patterns.concat(effects, shards));
+    }
+    if (name.length > NAME_MAX) {
+      // Still too long: every part counted together.
+      var count = recipe.patterns.length + recipe.shards.length + recipe.effects.length;
+      name = build([plural(count, 'Part', 'Parts')]);
+    }
+    if (name.length > NAME_MAX) {
+      name = name.slice(0, NAME_MAX + 1).replace(/\s+\S*$/, '');
+    }
+    return name;
+  }
+
+  function renderName() {
+    var auto = autoName(draft.recipe);
+    var focused = document.activeElement === els.name;
+    els.name.placeholder = auto || 'Name your vinyl';
+    if (draft.name !== null) {
+      if (!focused) {
+        els.name.value = draft.name;
+      }
+    } else if (!focused || els.name.value === lastAuto) {
+      els.name.value = auto;
+    }
+    lastAuto = auto;
+  }
+
+  /* -------------------------------------------------------------- mold */
+
+  /** The record in the mold, drawn afresh from the draft. */
+  function renderMold() {
+    var recipe = draft.recipe;
+    var record = vinyl.renderCustom(recipe);
+    // Standing still - only what a part's own drawing animates (lava, smoke) moves.
+    vinyl.setPlaying(record, !reducedMotion());
+    els.moldRecord.replaceChildren(record);
+    var empty = isEmpty(recipe);
+    els.mold.classList.toggle('mold--empty', empty);
+    els.remix.disabled = !(recipe.patterns.length || recipe.shards.length || recipe.effects.length);
+    els.clear.disabled = empty;
+    renderSelection();
+  }
+
+  /** The layer of the part at `slot` / `index` in the mold's record (patterns and shards). */
+  function layerOf(slot, index) {
+    var disc = els.moldRecord.querySelector('.vinyl__disc');
+    if (!disc || !turnable(slot)) {
+      return null;
+    }
+    var offset = slot === 'patterns' ? 1 : 1 + draft.recipe.patterns.length;
+    return disc.children[offset + index] || null;
+  }
+
+  function svg(tag, attributes) {
+    var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attributes || {}).forEach(function (name) {
+      node.setAttribute(name, attributes[name]);
+    });
+    return node;
+  }
+
+  /**
+   * The selected part outlined on the mold: a shard's own outline, the
+   * whole record's edge for anything else - and, for a part that turns, a
+   * handle on the rim pointing its way.
+   */
+  function renderSelection() {
+    var overlay = els.overlay;
+    overlay.replaceChildren();
+    var entry = selectedEntry();
+    els.mold.classList.toggle('mold--turnable', !!(entry && turnable(selected.slot)));
+    if (!entry) {
       return;
     }
-    var parts = MusicHub.wallet.pressing().parts;
-    var ids = Object.keys(parts);
-    var total = ids.reduce(function (sum, id) {
-      return sum + parts[id];
+    var angle = entry.angle || 0;
+    var group = svg('g', { class: 'mold__selection', transform: 'rotate(' + angle + ' 50 50)' });
+    var seam = selected.slot === 'shards' && layerOf('shards', selected.index);
+    var outline = seam && seam.querySelector('.vinyl__seam polygon');
+    if (outline) {
+      group.appendChild(svg('polygon', {
+        class: 'mold__outline', points: outline.getAttribute('points'), 'vector-effect': 'non-scaling-stroke',
+      }));
+    } else {
+      group.appendChild(svg('circle', { class: 'mold__outline', cx: 50, cy: 50, r: 49.6, 'vector-effect': 'non-scaling-stroke' }));
+    }
+    if (turnable(selected.slot)) {
+      group.appendChild(svg('line', { class: 'mold__handle-line', x1: 50, y1: 15, x2: 50, y2: 4, 'vector-effect': 'non-scaling-stroke' }));
+      group.appendChild(svg('circle', { class: 'mold__handle', cx: 50, cy: 4, r: 2.6, 'vector-effect': 'non-scaling-stroke' }));
+    }
+    overlay.appendChild(group);
+  }
+
+  /** Shows the selected part at `angle` without redrawing the record (while it turns). */
+  function showAngle(angle) {
+    var layer = layerOf(selected.slot, selected.index);
+    if (layer) {
+      layer.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
+    }
+    var group = els.overlay.querySelector('.mold__selection');
+    if (group) {
+      group.setAttribute('transform', 'rotate(' + angle + ' 50 50)');
+    }
+  }
+
+  function select(slot, index, options) {
+    selected = slot ? { slot: slot, index: index } : null;
+    renderSelection();
+    markSelected();
+    if (selected && options && options.focusRow) {
+      var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + index + '"] .recipe-row__select');
+      if (row) {
+        row.focus();
+      }
+    }
+  }
+
+  var messageTimer = 0;
+
+  /** A drop refused: the mold (or `node`) shakes, two buzzes, and why - shown and read out. */
+  function refuse(text, node) {
+    sound('refused');
+    MusicHub.notice.flash(els.message, text);
+    var target = node || els.mold;
+    if (!reducedMotion()) {
+      target.classList.remove('is-shaking');
+      // Restarted even when it's still shaking from the last one.
+      void target.offsetWidth;
+      target.classList.add('is-shaking');
+      window.clearTimeout(messageTimer);
+      messageTimer = window.setTimeout(function () {
+        target.classList.remove('is-shaking');
+      }, 450);
+    }
+  }
+
+  function status(text) {
+    els.status.textContent = '';
+    window.setTimeout(function () {
+      els.status.textContent = text;
+    }, 40);
+  }
+
+  /** What's left of `id` on the shelf, with the draft's copies taken out. */
+  function leftOf(id, pressing, use) {
+    return id === STANDARD ? Infinity : (pressing.parts[id] || 0) - (use[id] || 0);
+  }
+
+  /**
+   * Puts one copy of `id` in the mold, by the slot rules: a base replaces
+   * the one there (back to the shelf); 3 patterns, 12 shards and 3
+   * effects at most, refused past that; the same effect only once. Its
+   * seed is rolled now; it goes on top of its stack and is selected.
+   */
+  function add(id, tile) {
+    var item = parts.item(id);
+    if (!item || trading) {
+      return;
+    }
+    var pressing = wallet.pressing();
+    var recipe = draft.recipe;
+    if (leftOf(id, pressing, inUse(recipe)) <= 0) {
+      refuse('No ' + item.name + ' left on your shelf', tile);
+      return;
+    }
+    var slot = SLOT_OF[item.kind];
+    if (slot === 'base') {
+      recipe.base = id;
+    } else {
+      if (recipe[slot].length >= LIMITS[slot]) {
+        refuse(LIMIT_TEXT[slot]);
+        return;
+      }
+      if (slot === 'effects' && recipe.effects.some(function (entry) { return entry.part === id; })) {
+        refuse(item.name + ' is on already - the same effect can’t go on twice');
+        return;
+      }
+      var entry = { part: id, seed: newSeed() };
+      if (slot !== 'effects') {
+        entry.angle = 0;
+      }
+      recipe[slot].push(entry);
+    }
+    selected = { slot: slot, index: slot === 'base' ? 0 : recipe[slot].length - 1 };
+    // The tile's New label goes with its first copy placed, in the same write.
+    if (!item.standard) {
+      placed[id] = true;
+      delete ack[id];
+    }
+    saveDraft(function (stored) {
+      delete stored.fresh[id];
+    });
+    sound('clack');
+    renderMold();
+    renderRecipe();
+    renderName();
+    renderPress();
+    renderShelf();
+    status(item.name + ' added to the mold');
+    if (!reducedMotion()) {
+      els.mold.classList.remove('is-seating');
+      void els.mold.offsetWidth;
+      els.mold.classList.add('is-seating');
+    }
+  }
+
+  /** Sends the part at `slot` / `index` back to the shelf (a base: Standard Black again). */
+  function removeAt(slot, index) {
+    var entry = entryAt(slot, index);
+    if (!entry) {
+      return;
+    }
+    var name = parts.item(entry.part).name;
+    if (slot === 'base') {
+      draft.recipe.base = STANDARD;
+    } else {
+      draft.recipe[slot].splice(index, 1);
+    }
+    if (selected && selected.slot === slot) {
+      if (selected.index === index || slot === 'base') {
+        selected = null;
+      } else if (selected.index > index) {
+        selected.index -= 1;
+      }
+    }
+    saveDraft();
+    sound('unclack');
+    renderAll();
+    status(name + ' back on the shelf');
+  }
+
+  /** Moves the part at `slot` / `index` one layer up (+1) or down (-1) in its stack. */
+  function move(slot, index, by) {
+    var list = draft.recipe[slot];
+    var to = index + by;
+    if (!list || to < 0 || to >= list.length) {
+      return;
+    }
+    var entry = list.splice(index, 1)[0];
+    list.splice(to, 0, entry);
+    selected = { slot: slot, index: to };
+    saveDraft();
+    sound('clack');
+    renderMold();
+    renderRecipe();
+    var button = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] [data-move="' + (by > 0 ? 'up' : 'down') + '"]');
+    if (button && !button.disabled) {
+      button.focus();
+    } else {
+      var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] .recipe-row__select');
+      if (row) {
+        row.focus();
+      }
+    }
+    status(parts.item(entry.part).name + (by > 0 ? ' moved up' : ' moved down'));
+  }
+
+  /** Ticks for every multiple of STEP passed between two angles. */
+  function ticksBetween(from, to) {
+    var a = Math.floor(from / STEP);
+    var b = Math.floor(to / STEP);
+    return Math.min(4, Math.abs(b - a));
+  }
+
+  /** Turns the selected part (a pattern or shard) by `by` degrees, clockwise. */
+  function turnSelected(by, options) {
+    var entry = selectedEntry();
+    if (!entry || !turnable(selected.slot)) {
+      return;
+    }
+    var raw = (entry.angle || 0) + by;
+    if (ticksBetween(entry.angle || 0, raw)) {
+      sound('tick');
+    }
+    entry.angle = normalAngle(raw);
+    showAngle(entry.angle);
+    updateRow(selected.slot, selected.index);
+    if (options && options.now) {
+      saveDraft();
+    } else {
+      saveSoon();
+    }
+  }
+
+  /** Remix: every pattern's, shard's and effect's seed rolled again. */
+  function remix() {
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      draft.recipe[slot].forEach(function (entry) {
+        entry.seed = newSeed();
+      });
+    });
+    saveDraft();
+    sound('rattle');
+    renderMold();
+    renderRecipe();
+    status('Remixed');
+  }
+
+  /** Clear: everything back to the shelf, the name back to the automatic one. */
+  function clearMold() {
+    draft = { name: null, recipe: emptyRecipe() };
+    selected = null;
+    saveDraft();
+    sound('unclack');
+    renderAll();
+    status('Everything is back on the shelf');
+  }
+
+  /* ----------------------------------------------- the mold: pointer */
+
+  function moldCircle() {
+    var rect = els.moldRecord.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, r: rect.width / 2 };
+  }
+
+  function overMold(x, y) {
+    var circle = moldCircle();
+    var dx = x - circle.x;
+    var dy = y - circle.y;
+    return Math.sqrt(dx * dx + dy * dy) <= circle.r * 1.04;
+  }
+
+  /** The pointer's angle round the mold's middle, clockwise from the top. */
+  function angleAt(x, y) {
+    var circle = moldCircle();
+    return Math.atan2(x - circle.x, circle.y - y) * 180 / Math.PI;
+  }
+
+  /**
+   * A tap on the mold selects what's there: the top shard under it - or,
+   * where there's none, the top pattern (again: the one under it, and so
+   * round), else the base.
+   */
+  function selectAt(x, y) {
+    if (!overMold(x, y)) {
+      return;
+    }
+    var shards = Array.prototype.slice.call(els.moldRecord.querySelectorAll('.vinyl__shard'));
+    var hits = document.elementsFromPoint(x, y);
+    for (var i = 0; i < hits.length; i += 1) {
+      var layer = hits[i].closest && hits[i].closest('.vinyl__shard');
+      if (layer && shards.indexOf(layer) !== -1) {
+        select('shards', shards.indexOf(layer));
+        return;
+      }
+    }
+    var patterns = draft.recipe.patterns.length;
+    if (patterns) {
+      var next = patterns - 1;
+      if (selected && selected.slot === 'patterns') {
+        next = selected.index - 1;
+      }
+      if (next >= 0) {
+        select('patterns', next);
+        return;
+      }
+    }
+    if (draft.recipe.base !== STANDARD && !(selected && selected.slot === 'base')) {
+      select('base', 0);
+      return;
+    }
+    select(null);
+  }
+
+  var turn = null;
+
+  function onMoldDown(event) {
+    if (event.button !== 0 || trading) {
+      return;
+    }
+    var entry = selectedEntry();
+    turn = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      turning: false,
+      can: !!(entry && turnable(selected.slot)),
+      from: entry && entry.angle ? entry.angle : 0,
+      at: angleAt(event.clientX, event.clientY),
+      angle: entry && entry.angle ? entry.angle : 0,
+    };
+    if (turn.can && overMold(event.clientX, event.clientY)) {
+      els.mold.setPointerCapture(event.pointerId);
+    }
+  }
+
+  function onMoldMove(event) {
+    if (!turn || event.pointerId !== turn.pointer) {
+      return;
+    }
+    if (!turn.turning) {
+      if (!turn.can || Math.hypot(event.clientX - turn.x, event.clientY - turn.y) < 4) {
+        return;
+      }
+      turn.turning = true;
+      els.mold.classList.add('is-turning');
+    }
+    var delta = angleAt(event.clientX, event.clientY) - turn.at;
+    var raw = turn.from + delta;
+    var angle = normalAngle(event.shiftKey ? raw : Math.round(raw / SNAP) * SNAP);
+    if (angle === turn.angle) {
+      return;
+    }
+    // A tick for each 15° passed, the short way round.
+    var step = ((angle - turn.angle + 540) % 360) - 180;
+    if (ticksBetween(turn.angle, turn.angle + step)) {
+      sound('tick');
+    }
+    turn.angle = angle;
+    showAngle(angle);
+  }
+
+  function onMoldUp(event) {
+    if (!turn || event.pointerId !== turn.pointer) {
+      return;
+    }
+    var done = turn;
+    turn = null;
+    els.mold.classList.remove('is-turning');
+    if (done.turning) {
+      var entry = selectedEntry();
+      if (entry) {
+        entry.angle = done.angle;
+        saveDraft();
+        updateRow(selected.slot, selected.index);
+      }
+      return;
+    }
+    if (event.type === 'pointerup') {
+      selectAt(event.clientX, event.clientY);
+    }
+  }
+
+  function onMoldCancel(event) {
+    if (!turn || event.pointerId !== turn.pointer) {
+      return;
+    }
+    var done = turn;
+    turn = null;
+    els.mold.classList.remove('is-turning');
+    if (done.turning) {
+      showAngle(done.from);
+    }
+  }
+
+  /** Arrow keys turn the selected part; Escape lets go of it. */
+  function onTurnKey(event) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      var entry = selectedEntry();
+      if (!entry || !turnable(selected.slot)) {
+        return;
+      }
+      event.preventDefault();
+      var by = event.shiftKey ? STEP : KEY_STEP;
+      turnSelected(event.key === 'ArrowLeft' ? -by : by);
+    } else if (event.key === 'Escape' && selected && !trade) {
+      select(null);
+    }
+  }
+
+  /* ------------------------------------------------------------ recipe */
+
+  function slotLabel(slot) {
+    return { base: 'Base', patterns: 'Pattern', shards: 'Shard', effects: 'Effect' }[slot];
+  }
+
+  function iconButton(label, path, extra) {
+    var button = el('button', 'icon-button recipe-row__action');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+      + 'stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+    Object.keys(extra || {}).forEach(function (name) {
+      button.setAttribute(name, extra[name]);
+    });
+    return button;
+  }
+
+  var ICONS = {
+    left: '<path d="M3 12a9 9 0 1 0 3-6.7" /><polyline points="3 3 3 8 8 8" />',
+    right: '<path d="M21 12a9 9 0 1 1-3-6.7" /><polyline points="21 3 21 8 16 8" />',
+    up: '<line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" />',
+    down: '<line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" />',
+    remove: '<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />',
+  };
+
+  function rowPreview(slot, entry) {
+    var holder = el('span', 'recipe-row__preview');
+    holder.setAttribute('aria-hidden', 'true');
+    var record = vinyl.renderPart(entry.part, { seed: entry.seed, angle: entry.angle || 0 });
+    vinyl.setPlaying(record, false);
+    holder.appendChild(record);
+    return holder;
+  }
+
+  function rowMeta(slot, entry) {
+    return slotLabel(slot) + (turnable(slot) ? ' · ' + Math.round(entry.angle || 0) + '°' : '');
+  }
+
+  /** One row of the recipe: preview, name, and what can be done with it. */
+  function recipeRow(slot, index) {
+    var entry = entryAt(slot, index);
+    var item = parts.item(entry.part);
+    var row = el('li', 'recipe-row' + (item.group === 'shard' ? ' recipe-row--shard' : ''));
+    row.dataset.slot = slot;
+    row.dataset.index = String(index);
+    var isSelected = !!(selected && selected.slot === slot && selected.index === index);
+    row.classList.toggle('recipe-row--selected', isSelected);
+
+    var pick = el('button', 'recipe-row__select');
+    pick.type = 'button';
+    pick.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    pick.appendChild(rowPreview(slot, entry));
+    var text = el('span', 'recipe-row__text');
+    text.appendChild(el('span', 'recipe-row__name', item.name));
+    text.appendChild(el('span', 'recipe-row__meta', rowMeta(slot, entry)));
+    pick.appendChild(text);
+    pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace('·', ','));
+    row.appendChild(pick);
+
+    var actions = el('div', 'recipe-row__actions');
+    if (turnable(slot)) {
+      actions.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
+      actions.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
+    }
+    if (slot !== 'base') {
+      var up = iconButton('Move ' + item.name + ' up', ICONS.up, { 'data-move': 'up' });
+      up.disabled = index >= draft.recipe[slot].length - 1;
+      var down = iconButton('Move ' + item.name + ' down', ICONS.down, { 'data-move': 'down' });
+      down.disabled = index <= 0;
+      actions.appendChild(up);
+      actions.appendChild(down);
+    }
+    if (!item.standard) {
+      actions.appendChild(iconButton('Send ' + item.name + ' back to the shelf', ICONS.remove, { 'data-remove': '' }));
+    }
+    row.appendChild(actions);
+    return row;
+  }
+
+  /** The recipe: everything placed, top layer first, the base last. */
+  function renderRecipe() {
+    var recipe = draft.recipe;
+    var rows = [];
+    ['effects', 'shards', 'patterns'].forEach(function (slot) {
+      for (var i = recipe[slot].length - 1; i >= 0; i -= 1) {
+        rows.push(recipeRow(slot, i));
+      }
+    });
+    var empty = isEmpty(recipe);
+    if (!empty) {
+      rows.push(recipeRow('base', 0));
+    }
+    els.recipe.replaceChildren.apply(els.recipe, rows);
+    els.recipeEmpty.hidden = !empty;
+    els.recipeTitle.textContent = empty ? 'Recipe' : 'Recipe · ' + plural(rows.length, 'layer', 'layers');
+  }
+
+  /** The selected row marked (and only it), without rebuilding the list. */
+  function markSelected() {
+    Array.prototype.forEach.call(els.recipe.children, function (row) {
+      var on = !!(selected && row.dataset.slot === selected.slot && Number(row.dataset.index) === selected.index);
+      row.classList.toggle('recipe-row--selected', on);
+      row.querySelector('.recipe-row__select').setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /** One row brought up to date after turning (its preview and angle), without rebuilding the rest. */
+  function updateRow(slot, index) {
+    var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + index + '"]');
+    var entry = entryAt(slot, index);
+    if (!row || !entry) {
+      return;
+    }
+    var preview = row.querySelector('.recipe-row__preview');
+    preview.replaceWith(rowPreview(slot, entry));
+    row.querySelector('.recipe-row__meta').textContent = rowMeta(slot, entry);
+    var item = parts.item(entry.part);
+    row.querySelector('.recipe-row__select').setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace('·', ','));
+  }
+
+  function onRecipeClick(event) {
+    var row = event.target.closest('.recipe-row');
+    if (!row || trading) {
+      return;
+    }
+    var slot = row.dataset.slot;
+    var index = Number(row.dataset.index);
+    var button = event.target.closest('button');
+    if (!button) {
+      return;
+    }
+    if (button.hasAttribute('data-remove')) {
+      removeAt(slot, index);
+      return;
+    }
+    if (button.dataset.move) {
+      move(slot, index, button.dataset.move === 'up' ? 1 : -1);
+      return;
+    }
+    if (button.dataset.turn) {
+      if (!selected || selected.slot !== slot || selected.index !== index) {
+        select(slot, index);
+      }
+      turnSelected(Number(button.dataset.turn) * STEP, { now: true });
+      return;
+    }
+    // The row itself: selects it, or lets go of it when it's selected.
+    if (selected && selected.slot === slot && selected.index === index) {
+      select(null);
+    } else {
+      select(slot, index);
+    }
+  }
+
+  /* ------------------------------------------------------------- press */
+
+  /** Press vinyl: needs a part from the shelf and PRESS_PRICE coins. */
+  function renderPress() {
+    var short = wallet.balance() < PRESS_PRICE;
+    els.press.classList.toggle('press--short', short);
+    els.pressShort.hidden = !short;
+    els.pressButton.disabled = short || isEmpty(draft.recipe) || trading;
+  }
+
+  /**
+   * STEP 5 HOOK - pressing the record. Step 5 replaces this body with the
+   * press: the parts in `draft.recipe` and PRESS_PRICE coins taken, the
+   * record added to store.pressing.pressings, all in one
+   * wallet.updatePressing() write, then the press animation. Until then
+   * the button only says so.
+   */
+  function press() {
+    if (els.pressButton.disabled) {
+      return;
+    }
+    MusicHub.notice.flash(els.message, 'Pressing is coming soon - your record is saved in the mold.');
+  }
+
+  /* ------------------------------------------------------------- shelf */
+
+  function categoryOf(kind) {
+    return CATEGORIES.filter(function (entry) {
+      return entry.kind === kind;
+    })[0];
+  }
+
+  /** The New copies of `id` still tagged on this visit. */
+  function newCount(id) {
+    return placed[id] ? 0 : visitNew[id] || 0;
+  }
+
+  /** Whether `item` matches the search (every word of it, anywhere in the item's words). */
+  function matches(item, words) {
+    if (!words.length) {
+      return true;
+    }
+    var text = item.words.join(' ');
+    return words.every(function (word) {
+      return text.indexOf(word) !== -1;
+    });
+  }
+
+  function queryWords() {
+    return query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  }
+
+  /** The items on the shelf (held, or Standard Black), by category. */
+  function shelfItems(pressing) {
+    var byKind = { base: [], pattern: [], effect: [], shard: [] };
+    Object.keys(pressing.parts).forEach(function (id) {
+      var item = parts.item(id);
+      if (item && !item.standard) {
+        byKind[item.kind].push(item);
+      }
+    });
+    return byKind;
+  }
+
+  /** New first, then catalog order. */
+  function sortItems(list) {
+    return list.sort(function (a, b) {
+      var newA = visitNew[a.id] ? 1 : 0;
+      var newB = visitNew[b.id] ? 1 : 0;
+      return (newB - newA) || (a.order - b.order);
+    });
+  }
+
+  /** A shelf tile, made once per item and kept - its preview drawn when it first scrolls into view. */
+  function tileFor(item) {
+    if (tiles[item.id]) {
+      return tiles[item.id];
+    }
+    var node = el('button', 'part-tile' + (item.group === 'shard' ? ' part-tile--shard' : ''));
+    node.type = 'button';
+    node.dataset.id = item.id;
+    node.title = item.name;
+    var preview = el('span', 'part-tile__preview');
+    preview.setAttribute('aria-hidden', 'true');
+    node.appendChild(preview);
+    var tag = el('span', 'part-tile__tag');
+    tag.setAttribute('aria-hidden', 'true');
+    tag.hidden = true;
+    node.appendChild(tag);
+    node.appendChild(el('span', 'part-tile__name', item.name));
+    var count = el('span', 'part-tile__count');
+    count.setAttribute('aria-hidden', 'true');
+    node.appendChild(count);
+    var tile = { node: node, preview: preview, tag: tag, count: count, drawn: false, record: null };
+    tiles[item.id] = tile;
+    if (previewObserver) {
+      previewObserver.observe(node);
+    } else {
+      drawPreview(tile, item.id);
+    }
+    return tile;
+  }
+
+  function drawPreview(tile, id) {
+    if (tile.drawn) {
+      return;
+    }
+    tile.drawn = true;
+    tile.record = vinyl.renderPart(id);
+    vinyl.setPlaying(tile.record, false);
+    tile.preview.appendChild(tile.record);
+  }
+
+  /** Draws a tile's preview as it first nears the screen; animates it only while it's in view. */
+  function watchPreviews() {
+    if (!window.IntersectionObserver) {
+      return;
+    }
+    previewObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var id = entry.target.dataset.id;
+        var tile = tiles[id];
+        if (!tile) {
+          return;
+        }
+        if (entry.isIntersecting) {
+          drawPreview(tile, id);
+        }
+        tile.preview.classList.toggle('vinyl-offscreen', !entry.isIntersecting);
+        if (tile.record) {
+          vinyl.setPlaying(tile.record, entry.isIntersecting && !reducedMotion());
+        }
+      });
+    }, { rootMargin: '200px 0px' });
+  }
+
+  /** A tile's counts, New tag and label, as they stand. */
+  function paintTile(tile, item, pressing, use) {
+    var owned = item.standard ? Infinity : pressing.parts[item.id] || 0;
+    var left = leftOf(item.id, pressing, use);
+    var text = '';
+    var spoken = '';
+    if (trade) {
+      left = spareOf(item.id, pressing, use) - chosen(item.id);
+      text = '×' + left + ' spare';
+      spoken = plural(left, 'spare copy', 'spare copies');
+    } else if (item.standard) {
+      text = '∞';
+      spoken = 'always there';
+    } else if (use[item.id]) {
+      text = '×' + left + ' left';
+      spoken = left + ' left, ' + use[item.id] + ' in the mold';
+    } else {
+      text = owned > 1 ? '×' + owned : '';
+      spoken = plural(owned, 'copy', 'copies');
+    }
+    tile.count.textContent = text;
+    tile.node.classList.toggle('part-tile--out', left <= 0);
+    var fresh = trade ? 0 : newCount(item.id);
+    tile.tag.hidden = !fresh;
+    tile.tag.textContent = fresh > 1 ? '×' + fresh + ' new' : 'New';
+    tile.node.setAttribute('aria-label', item.name + ', ' + spoken + (fresh ? ', new' : ''));
+  }
+
+  function renderCategoryTabs(byKind, pressing, words) {
+    var tabs = CATEGORIES.map(function (cat) {
+      var copies = 0;
+      var fresh = 0;
+      byKind[cat.kind].forEach(function (item) {
+        if (matches(item, words)) {
+          copies += pressing.parts[item.id] || 0;
+          fresh += newCount(item.id);
+        }
+      });
+      var button = els.shelfTabs.querySelector('[data-kind="' + cat.kind + '"]');
+      if (!button) {
+        button = el('button', 'filter-button shelf__tab');
+        button.type = 'button';
+        button.setAttribute('role', 'tab');
+        button.dataset.kind = cat.kind;
+        button.id = 'shelf-tab-' + cat.kind;
+        button.setAttribute('aria-controls', 'shelf-grid');
+        els.shelfTabs.appendChild(button);
+      }
+      var active = cat.kind === category;
+      button.classList.toggle('filter-button--active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.tabIndex = active ? 0 : -1;
+      button.replaceChildren(
+        document.createTextNode(cat.label + ' '),
+        el('span', 'shelf__tab-count', format(copies)),
+      );
+      if (fresh) {
+        button.appendChild(el('span', 'shelf__tab-new', ' · ' + format(fresh) + ' new'));
+      }
+      return { kind: cat.kind, fresh: fresh };
+    });
+    els.grid.setAttribute('aria-labelledby', 'shelf-tab-' + category);
+    return tabs;
+  }
+
+  /** The shelf as it stands: tabs, counts, tiles - or the trade-up's spares. */
+  function renderShelf() {
+    var pressing = wallet.pressing();
+    var use = inUse(draft.recipe);
+    var byKind = shelfItems(pressing);
+    var words = queryWords();
+    var anyItems = Object.keys(pressing.parts).length > 0;
+
+    // The collected count: every distinct item ever received.
+    var collected = pressing.received.filter(function (id) {
+      var item = parts.item(id);
+      return item && !item.standard;
+    }).length;
+    els.collected.textContent = format(collected) + ' of ' + format(parts.counts.total) + ' collected';
+
+    var anyNew = Object.keys(visitNew).some(function (id) {
+      return newCount(id) > 0 && pressing.parts[id];
+    });
+    if (!anyNew && onlyNew) {
+      onlyNew = false;
+    }
+    els.newToggle.disabled = !anyNew;
+    els.newToggle.classList.toggle('filter-button--active', onlyNew);
+    els.newToggle.setAttribute('aria-pressed', onlyNew ? 'true' : 'false');
+
+    var spares = totalSpare(pressing, use);
+    els.tradeOpen.disabled = spares < TRADE_SIZE || trading;
+    els.tradeNeeds.hidden = spares >= TRADE_SIZE;
+
+    renderCategoryTabs(byKind, pressing, words);
+
+    var list;
+    if (trade) {
+      // Every item with a spare copy, whatever its category.
+      list = [];
+      CATEGORIES.forEach(function (cat) {
+        byKind[cat.kind].forEach(function (item) {
+          if (spareOf(item.id, pressing, use) > 0) {
+            list.push(item);
+          }
+        });
+      });
+      list.sort(function (a, b) {
+        return a.order - b.order;
+      });
+    } else {
+      list = sortItems(byKind[category].filter(function (item) {
+        return matches(item, words) && (!onlyNew || newCount(item.id) > 0);
+      }));
+      if (category === 'base' && !onlyNew && matches(parts.item(STANDARD), words)) {
+        list.unshift(parts.item(STANDARD));
+      }
+    }
+    var nodes = list.map(function (item) {
+      var tile = tileFor(item);
+      paintTile(tile, item, pressing, use);
+      return tile.node;
+    });
+    els.grid.replaceChildren.apply(els.grid, nodes);
+
+    els.empty.hidden = anyItems || !!trade || !!words.length;
+    var cat = categoryOf(category);
+    var noMatch = '';
+    if (!trade && !list.length) {
+      noMatch = words.length ? 'No ' + cat.many + ' match “' + query.trim() + '”.'
+        : onlyNew ? 'No new ' + cat.many + '.'
+          : anyItems ? 'No ' + cat.many + ' yet.' : '';
+    }
+    els.noMatch.textContent = noMatch;
+    els.noMatch.hidden = !noMatch;
+  }
+
+  function onShelfTabsKey(event) {
+    var index = CATEGORIES.map(function (cat) { return cat.kind; }).indexOf(category);
+    var next = index;
+    if (event.key === 'ArrowRight') {
+      next = (index + 1) % CATEGORIES.length;
+    } else if (event.key === 'ArrowLeft') {
+      next = (index - 1 + CATEGORIES.length) % CATEGORIES.length;
+    } else if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = CATEGORIES.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    showCategory(CATEGORIES[next].kind);
+    els.shelfTabs.querySelector('[data-kind="' + category + '"]').focus();
+  }
+
+  function showCategory(kind) {
+    category = kind;
+    renderShelf();
+    els.grid.scrollTop = 0;
+  }
+
+  /* ---------------------------------------------------- dragging tiles */
+
+  var drag = null;
+
+  function onTileDown(event) {
+    var tile = event.target.closest('.part-tile');
+    if (!tile || trade || trading || (event.pointerType === 'mouse' && event.button !== 0)) {
+      return;
+    }
+    var touch = event.pointerType === 'touch';
+    drag = {
+      id: tile.dataset.id,
+      tile: tile,
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      touch: touch,
+      armed: !touch,
+      started: false,
+      ghost: null,
+      hold: 0,
+    };
+    if (touch) {
+      // Held still: picked up. Moved first: it was a swipe, the page scrolls.
+      drag.hold = window.setTimeout(function () {
+        if (!drag) {
+          return;
+        }
+        drag.armed = true;
+        drag.tile.classList.add('part-tile--held');
+        if (navigator.vibrate) {
+          navigator.vibrate(12);
+        }
+        startDrag(drag.lastX, drag.lastY);
+      }, HOLD_MS);
+    }
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragEnd);
+    window.addEventListener('pointercancel', onDragEnd);
+  }
+
+  function startDrag(x, y) {
+    drag.started = true;
+    var ghost = el('div', 'part-ghost' + (parts.isShard(drag.id) ? ' part-ghost--shard' : ''));
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.appendChild(vinyl.renderPart(drag.id));
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    document.documentElement.classList.add('is-dragging-part');
+    moveGhost(x, y);
+  }
+
+  function moveGhost(x, y) {
+    drag.ghost.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)';
+    els.mold.classList.toggle('mold--over', overMold(x, y));
+  }
+
+  function onDragMove(event) {
+    if (!drag || event.pointerId !== drag.pointer) {
+      return;
+    }
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    var moved = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+    if (!drag.armed) {
+      if (moved > TOUCH_SLOP_PX) {
+        endDrag();
+      }
+      return;
+    }
+    if (!drag.started) {
+      if (moved < DRAG_PX) {
+        return;
+      }
+      startDrag(event.clientX, event.clientY);
+    }
+    event.preventDefault();
+    moveGhost(event.clientX, event.clientY);
+  }
+
+  function onDragEnd(event) {
+    if (!drag || event.pointerId !== drag.pointer) {
+      return;
+    }
+    var done = drag;
+    var dropped = done.started && event.type === 'pointerup' && overMold(event.clientX, event.clientY);
+    if (done.started) {
+      // The click that follows the drag isn't a tap on the tile.
+      swallowClick = true;
+      window.setTimeout(function () {
+        swallowClick = false;
+      }, 0);
+    }
+    endDrag(dropped);
+    if (dropped) {
+      add(done.id, done.tile);
+    }
+  }
+
+  function endDrag(dropped) {
+    if (!drag) {
+      return;
+    }
+    window.clearTimeout(drag.hold);
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragEnd);
+    window.removeEventListener('pointercancel', onDragEnd);
+    drag.tile.classList.remove('part-tile--held');
+    els.mold.classList.remove('mold--over');
+    document.documentElement.classList.remove('is-dragging-part');
+    var ghost = drag.ghost;
+    if (ghost) {
+      if (dropped || reducedMotion() || !ghost.animate) {
+        ghost.remove();
+      } else {
+        // Not on the mold: it fades back to the shelf.
+        ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out' }).onfinish = ghost.remove.bind(ghost);
+      }
+    }
+    drag = null;
+  }
+
+  // Once a tile is picked up on a touch screen, the finger moves it rather than the page.
+  document.addEventListener('touchmove', function (event) {
+    if (drag && drag.armed) {
+      event.preventDefault();
+    }
+  }, { passive: false });
+
+  function onTileClick(event) {
+    var tile = event.target.closest('.part-tile');
+    if (!tile) {
+      return;
+    }
+    if (swallowClick) {
+      swallowClick = false;
+      return;
+    }
+    if (trade) {
+      tradeAdd(tile.dataset.id, tile);
+      return;
+    }
+    add(tile.dataset.id, tile);
+  }
+
+  /* ---------------------------------------------------------- trade up */
+
+  /** Copies of `id` beyond its first, not counting the draft's. */
+  function spareOf(id, pressing, use) {
+    if (id === STANDARD) {
+      return 0;
+    }
+    return Math.max(0, (pressing.parts[id] || 0) - (use[id] || 0) - 1);
+  }
+
+  function totalSpare(pressing, use) {
+    return Object.keys(pressing.parts).reduce(function (sum, id) {
+      return sum + (parts.item(id) ? spareOf(id, pressing, use) : 0);
     }, 0);
-    node.textContent = total
-      ? plural(total, 'item', 'items') + ' on your shelf, ' + plural(ids.length, 'different one', 'different ones') + '.'
-      : 'No items yet. Earn them by rating albums, attending concerts, adding setlists to playlists, '
-        + 'listening on your record player or on the Wheel of Fortune.';
+  }
+
+  /** How many copies of `id` sit in the trade-up's slots. */
+  function chosen(id) {
+    return trade ? trade.slots.filter(function (slot) { return slot === id; }).length : 0;
+  }
+
+  function openTrade() {
+    if (trading) {
+      return;
+    }
+    trade = { slots: [] };
+    els.trade.hidden = false;
+    els.shelfTabs.hidden = true;
+    els.toolbar.hidden = true;
+    els.panelShelf.classList.add('shelf--trading');
+    renderTrade();
+    renderShelf();
+    els.tradeAuto.focus();
+  }
+
+  function closeTrade() {
+    if (trading) {
+      return;
+    }
+    trade = null;
+    els.trade.hidden = true;
+    els.shelfTabs.hidden = false;
+    els.toolbar.hidden = false;
+    els.panelShelf.classList.remove('shelf--trading');
+    renderShelf();
+    els.tradeOpen.focus();
+  }
+
+  function renderTrade() {
+    if (!trade) {
+      return;
+    }
+    var slots = [];
+    for (var i = 0; i < TRADE_SIZE; i += 1) {
+      var id = trade.slots[i];
+      var li = el('li', 'trade__slot-item');
+      var button = el('button', 'trade__slot' + (id ? ' trade__slot--filled' : '') + (id && parts.isShard(id) ? ' trade__slot--shard' : ''));
+      button.type = 'button';
+      button.dataset.index = String(i);
+      if (id) {
+        var name = parts.item(id).name;
+        button.setAttribute('aria-label', 'Take back ' + name);
+        button.title = name;
+        var preview = el('span', 'trade__slot-preview');
+        var record = vinyl.renderPart(id);
+        vinyl.setPlaying(record, false);
+        preview.appendChild(record);
+        button.appendChild(preview);
+      } else {
+        button.setAttribute('aria-label', 'Empty slot ' + (i + 1));
+        button.disabled = true;
+      }
+      li.appendChild(button);
+      slots.push(li);
+    }
+    els.tradeSlots.replaceChildren.apply(els.tradeSlots, slots);
+    els.tradeGo.disabled = trading || trade.slots.length < TRADE_SIZE;
+    els.tradeAuto.disabled = trading || trade.slots.length >= TRADE_SIZE;
+    els.tradeCancel.disabled = trading;
+  }
+
+  /** One spare copy of `id` into the next slot. */
+  function tradeAdd(id, tile) {
+    if (!trade || trading) {
+      return;
+    }
+    var pressing = wallet.pressing();
+    if (trade.slots.length >= TRADE_SIZE) {
+      refuse('The five slots are full', tile);
+      return;
+    }
+    if (spareOf(id, pressing, inUse(draft.recipe)) - chosen(id) <= 0) {
+      refuse('No spare ' + parts.item(id).name + ' left', tile);
+      return;
+    }
+    trade.slots.push(id);
+    sound('slot', trade.slots.length - 1);
+    status(parts.item(id).name + ' in slot ' + trade.slots.length);
+    renderTrade();
+    renderShelf();
+  }
+
+  function tradeTakeBack(index) {
+    if (!trade || trading || !trade.slots[index]) {
+      return;
+    }
+    var id = trade.slots.splice(index, 1)[0];
+    sound('slot', trade.slots.length, true);
+    status(parts.item(id).name + ' taken back');
+    renderTrade();
+    renderShelf();
+    var next = els.tradeSlots.querySelector('.trade__slot--filled') || els.tradeAuto;
+    next.focus();
+  }
+
+  /** Fills the empty slots, from the most-duplicated items first. */
+  function autoFill() {
+    if (!trade || trading) {
+      return;
+    }
+    var pressing = wallet.pressing();
+    var use = inUse(draft.recipe);
+    var room = {};
+    Object.keys(pressing.parts).forEach(function (id) {
+      var item = parts.item(id);
+      if (item) {
+        room[id] = spareOf(id, pressing, use) - chosen(id);
+      }
+    });
+    var added = 0;
+    while (trade.slots.length < TRADE_SIZE) {
+      var best = null;
+      Object.keys(room).forEach(function (id) {
+        if (room[id] > 0 && (!best || room[id] > room[best]
+          || (room[id] === room[best] && parts.item(id).order < parts.item(best).order))) {
+          best = id;
+        }
+      });
+      if (!best) {
+        break;
+      }
+      room[best] -= 1;
+      trade.slots.push(best);
+      added += 1;
+    }
+    // The rising clicks, one after another.
+    for (var i = 0; i < added; i += 1) {
+      window.setTimeout(sound.bind(null, 'slot', trade.slots.length - added + i), i * 70);
+    }
+    renderTrade();
+    renderShelf();
+    if (!els.tradeGo.disabled) {
+      els.tradeGo.focus();
+    }
+  }
+
+  /**
+   * Trade up: the five copies leave and a newly rolled item arrives in one
+   * `store` write, then the five spin together into a glowing ball in the
+   * middle slot, it bursts into the new item, and that drops onto its tile.
+   */
+  function tradeUp() {
+    if (!trade || trading || trade.slots.length < TRADE_SIZE) {
+      return;
+    }
+    var slots = trade.slots.slice();
+    var result = parts.roll();
+    // Playing from here: the write's own change doesn't touch the slots.
+    trading = true;
+    trade.slots = [];
+    var done = wallet.updatePressing(function (pressing) {
+      var use = inUse(draft.recipe);
+      var need = {};
+      slots.forEach(function (id) {
+        need[id] = (need[id] || 0) + 1;
+      });
+      var ok = Object.keys(need).every(function (id) {
+        return spareOf(id, pressing, use) >= need[id];
+      });
+      if (!ok) {
+        return false;
+      }
+      Object.keys(need).forEach(function (id) {
+        pressing.parts[id] -= need[id];
+        if (pressing.parts[id] <= 0) {
+          delete pressing.parts[id];
+        }
+        if (pressing.fresh[id]) {
+          pressing.fresh[id] = Math.min(pressing.fresh[id], pressing.parts[id] || 0);
+          if (!pressing.fresh[id]) {
+            delete pressing.fresh[id];
+          }
+        }
+      });
+      parts.receive(pressing, result);
+      return true;
+    });
+    if (!done) {
+      trading = false;
+      refuse('Those copies aren’t spare any more');
+      renderTrade();
+      renderShelf();
+      return;
+    }
+    var item = parts.item(result);
+    status('Traded up for ' + item.name + (item.group === 'shard' ? ', a shard' : ''));
+    playTrade(slots, result).then(function (cardRect) {
+      trading = false;
+      trade = null;
+      els.trade.hidden = true;
+      els.shelfTabs.hidden = false;
+      els.toolbar.hidden = false;
+      els.panelShelf.classList.remove('shelf--trading');
+      els.stage.querySelectorAll('.trade__fx').forEach(function (node) {
+        node.remove();
+      });
+      // The new item's tile, on its tab, in view.
+      category = item.kind;
+      query = '';
+      els.search.value = '';
+      els.searchClear.hidden = true;
+      onlyNew = false;
+      renderAll();
+      var tile = tiles[result] && tiles[result].node;
+      if (tile && tile.isConnected) {
+        tile.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      }
+      return dropOnTile(result, cardRect);
+    }).then(function () {
+      var tile = tiles[result] && tiles[result].node;
+      if (tile && tile.isConnected) {
+        tile.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function centreIn(node, box) {
+    var rect = node.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2 - box.left, y: rect.top + rect.height / 2 - box.top };
+  }
+
+  function frameLoop(duration, step) {
+    return new Promise(function (resolve) {
+      var start = null;
+      function frame(now) {
+        start = start === null ? now : start;
+        var t = Math.min(1, (now - start) / duration);
+        step(t);
+        if (t < 1) {
+          window.requestAnimationFrame(frame);
+        } else {
+          resolve();
+        }
+      }
+      window.requestAnimationFrame(frame);
+    });
+  }
+
+  /** The card the new item bursts into: purple glow, or gold with sparkles for a shard. */
+  function resultCard(id) {
+    var item = parts.item(id);
+    var shard = item.group === 'shard';
+    var card = el('div', 'trade__fx trade__result' + (shard ? ' trade__result--shard' : ''));
+    card.setAttribute('aria-hidden', 'true');
+    var preview = el('div', 'trade__result-preview');
+    var record = vinyl.renderPart(id);
+    preview.appendChild(record);
+    card.appendChild(preview);
+    if (shard) {
+      for (var i = 0; i < 4; i += 1) {
+        card.appendChild(el('span', 'item-flight__sparkle'));
+      }
+    }
+    card.appendChild(el('p', 'trade__result-name', (shard ? 'Shard · ' : '') + item.name));
+    return card;
+  }
+
+  /** The trade-up's animation (spin, fuse, burst, the result shown), with its sounds. */
+  function playTrade(slots, result) {
+    var stage = els.stage;
+    // The slots emptied (their copies fly out of where they were).
+    renderTrade();
+    var box = stage.getBoundingClientRect();
+    var buttons = Array.prototype.slice.call(els.tradeSlots.querySelectorAll('.trade__slot'));
+    var middle = centreIn(buttons[Math.floor(TRADE_SIZE / 2)], box);
+    var shard = parts.isShard(result);
+    els.tradeGo.disabled = true;
+    els.tradeAuto.disabled = true;
+    els.tradeCancel.disabled = true;
+
+    var card = resultCard(result);
+    card.style.left = middle.x + 'px';
+    card.style.top = middle.y + 'px';
+
+    if (reducedMotion()) {
+      // No spin: straight to the burst's sound and the new item.
+      stage.appendChild(card);
+      sound('burst', shard);
+      return wait(1600).then(function () {
+        return null;
+      });
+    }
+
+    var SPIN_MS = 1300;
+    var FUSE_MS = 340;
+    var orbs = slots.map(function (id, index) {
+      var from = centreIn(buttons[index], box);
+      var orb = el('div', 'trade__fx trade__orb' + (parts.isShard(id) ? ' trade__orb--shard' : ''));
+      orb.appendChild(vinyl.renderPart(id));
+      stage.appendChild(orb);
+      var dx = from.x - middle.x;
+      var dy = from.y - middle.y;
+      return {
+        node: orb,
+        r: Math.max(26, Math.sqrt(dx * dx + dy * dy)),
+        a: dx || dy ? Math.atan2(dy, dx) : -Math.PI / 2,
+      };
+    });
+    var ball = el('div', 'trade__fx trade__ball');
+    ball.style.left = middle.x + 'px';
+    ball.style.top = middle.y + 'px';
+    stage.appendChild(ball);
+
+    sound('spin', SPIN_MS / 1000);
+    return frameLoop(SPIN_MS, function (t) {
+      var ease = t * t;
+      orbs.forEach(function (orb) {
+        var radius = orb.r * (1 - ease);
+        var angle = orb.a + Math.PI * 2 * 2.6 * ease;
+        var x = middle.x + radius * Math.cos(angle);
+        var y = middle.y + radius * Math.sin(angle);
+        var scale = 1 - 0.65 * ease;
+        orb.node.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) translate(-50%, -50%) scale(' + scale.toFixed(3) + ') rotate(' + (ease * 540).toFixed(0) + 'deg)';
+        orb.node.style.opacity = t > 0.85 ? String(Math.max(0, (1 - t) / 0.15)) : '1';
+      });
+      ball.style.opacity = String(Math.min(1, ease * 1.4));
+      ball.style.transform = 'translate(-50%, -50%) scale(' + (0.3 + 0.9 * ease).toFixed(3) + ')';
+    }).then(function () {
+      orbs.forEach(function (orb) {
+        orb.node.remove();
+      });
+      sound('fuse');
+      return frameLoop(FUSE_MS, function (t) {
+        // Sucked in, glowing brighter.
+        ball.style.transform = 'translate(-50%, -50%) scale(' + (1.2 - 0.6 * t).toFixed(3) + ')';
+        ball.style.filter = 'brightness(' + (1 + t).toFixed(2) + ')';
+      });
+    }).then(function () {
+      sound('burst', shard);
+      ball.classList.add('trade__ball--burst');
+      var ring = el('div', 'trade__fx trade__ring' + (shard ? ' trade__ring--shard' : ''));
+      ring.style.left = middle.x + 'px';
+      ring.style.top = middle.y + 'px';
+      stage.appendChild(ring);
+      stage.appendChild(card);
+      card.animate([
+        { transform: 'translate(-50%, -50%) scale(0.3)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(1.12)', opacity: 1, offset: 0.6 },
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      ], { duration: 380, easing: 'ease-out' });
+      return wait(1500).then(function () {
+        // Where it is, for its drop onto the tile once the trade-up closes.
+        return card.getBoundingClientRect();
+      });
+    });
+  }
+
+  /** The new item's card dropping from where it burst (`from`, a rect) onto its tile, which hops. */
+  function dropOnTile(id, from) {
+    var tile = tiles[id] && tiles[id].node;
+    function hop() {
+      if (tile && tile.isConnected && !reducedMotion()) {
+        tile.classList.remove('part-tile--arrived');
+        void tile.offsetWidth;
+        tile.classList.add('part-tile--arrived');
+      }
+    }
+    if (!from || !tile || !tile.isConnected || reducedMotion() || !document.body.animate) {
+      hop();
+      return Promise.resolve();
+    }
+    // The trade-up has closed: the card flies over the page, once the tile has scrolled into view.
+    var flyer = resultCard(id);
+    flyer.classList.remove('trade__fx');
+    flyer.classList.add('trade__flyer');
+    flyer.style.left = (from.left + from.width / 2) + 'px';
+    flyer.style.top = (from.top + from.height / 2) + 'px';
+    document.body.appendChild(flyer);
+    return wait(320).then(function () {
+      var to = tile.querySelector('.part-tile__preview').getBoundingClientRect();
+      var dx = to.left + to.width / 2 - (from.left + from.width / 2);
+      var dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      var scale = to.width / Math.max(1, from.width);
+      return new Promise(function (resolve) {
+        flyer.animate([
+          { transform: 'translate(-50%, -50%)', opacity: 1 },
+          { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(' + scale.toFixed(3) + ')', opacity: 0.85 },
+        ], { duration: 560, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }).onfinish = function () {
+          flyer.remove();
+          hop();
+          resolve();
+        };
+      });
+    });
+  }
+
+  /* -------------------------------------------------------- New labels */
+
+  /**
+   * Takes in the stored New labels: copies added to store.pressing.fresh
+   * since this page last looked (arrived while it's open, here or in
+   * another tab) become New on this visit.
+   */
+  function takeFresh(pressing) {
+    Object.keys(pressing.fresh).forEach(function (id) {
+      var stored = pressing.fresh[id];
+      var seen = ack[id] || 0;
+      if (stored > seen) {
+        visitNew[id] = (visitNew[id] || 0) + stored - seen;
+        delete placed[id];
+      }
+      ack[id] = stored;
+    });
+    Object.keys(ack).forEach(function (id) {
+      if (!pressing.fresh[id]) {
+        delete ack[id];
+      }
+    });
+  }
+
+  /**
+   * The page is being left (or hidden): the New labels it has shown go -
+   * new for exactly one visit - and a draft still waiting is stored, in
+   * one write. Items arriving afterwards keep theirs.
+   */
+  function leave() {
+    var shown = ack;
+    ack = {};
+    window.clearTimeout(saveTimer);
+    var waiting = saveTimer;
+    saveTimer = 0;
+    var stored = isEmpty(draft.recipe) && !draft.name ? null : clone(draft);
+    wallet.updatePressing(function (pressing) {
+      var changed = false;
+      Object.keys(shown).forEach(function (id) {
+        if (pressing.fresh[id]) {
+          pressing.fresh[id] -= shown[id];
+          if (pressing.fresh[id] <= 0) {
+            delete pressing.fresh[id];
+          }
+          changed = true;
+        }
+      });
+      if (waiting || changed) {
+        pressing.draft = stored;
+        return true;
+      }
+      return false;
+    });
+  }
+
+  /* ------------------------------------------------------------- panel */
+
+  function showPanel(name, focus) {
+    panel = name;
+    var shelf = name === 'shelf';
+    els.tabShelf.setAttribute('aria-selected', shelf ? 'true' : 'false');
+    els.tabPressings.setAttribute('aria-selected', shelf ? 'false' : 'true');
+    els.tabShelf.tabIndex = shelf ? 0 : -1;
+    els.tabPressings.tabIndex = shelf ? -1 : 0;
+    els.panelShelf.hidden = !shelf;
+    els.panelPressings.hidden = shelf;
+    if (focus) {
+      (shelf ? els.tabShelf : els.tabPressings).focus();
+    }
+  }
+
+  /** Your pressings: its count on the tab, and (until records can be pressed) its empty state. */
+  function renderPressings() {
+    var count = wallet.pressing().pressings.length;
+    els.pressingsCount.textContent = count ? ' · ' + format(count) : '';
+    els.pressingsEmpty.hidden = count > 0;
+  }
+
+  /* ------------------------------------------------------------ render */
+
+  function renderAll() {
+    renderMold();
+    renderRecipe();
+    renderName();
+    renderPress();
+    renderShelf();
+    renderPressings();
+    renderTrade();
+  }
+
+  /** The stored state changed (here, in another tab): counts again, the draft kept within what's held. */
+  function onWalletChange() {
+    var pressing = wallet.pressing();
+    takeFresh(pressing);
+    var before = JSON.stringify(draft.recipe);
+    var cleaned = cleanDraft(draft, pressing.parts);
+    if (JSON.stringify(cleaned.recipe) !== before) {
+      // Copies taken away elsewhere (a trade in another tab): the mold lets go of them.
+      draft.recipe = cleaned.recipe;
+      selected = null;
+      renderMold();
+      renderRecipe();
+      renderName();
+    }
+    renderPress();
+    renderShelf();
+    renderPressings();
+    if (trade && !trading) {
+      var use = inUse(draft.recipe);
+      var fits = {};
+      trade.slots = trade.slots.filter(function (id) {
+        fits[id] = (fits[id] || 0) + 1;
+        return spareOf(id, pressing, use) >= fits[id];
+      });
+      renderTrade();
+    }
+  }
+
+  function onItems(event) {
+    var ids = (event.detail && event.detail.ids) || [];
+    window.setTimeout(function () {
+      ids.forEach(function (id) {
+        var tile = tiles[id] && tiles[id].node;
+        if (tile && tile.isConnected && !reducedMotion()) {
+          tile.classList.remove('part-tile--arrived');
+          void tile.offsetWidth;
+          tile.classList.add('part-tile--arrived');
+        }
+      });
+    }, 0);
+  }
+
+  function bind() {
+    els.mold.addEventListener('pointerdown', onMoldDown);
+    els.mold.addEventListener('pointermove', onMoldMove);
+    els.mold.addEventListener('pointerup', onMoldUp);
+    els.mold.addEventListener('pointercancel', onMoldCancel);
+    els.mold.addEventListener('keydown', onTurnKey);
+    els.recipe.addEventListener('keydown', function (event) {
+      if (event.target.closest('.recipe-row__select')) {
+        onTurnKey(event);
+      }
+    });
+    els.recipe.addEventListener('click', onRecipeClick);
+    els.remix.addEventListener('click', remix);
+    els.clear.addEventListener('click', clearMold);
+
+    els.name.addEventListener('input', function () {
+      var value = els.name.value.slice(0, NAME_MAX);
+      draft.name = value.trim() ? value : null;
+      saveSoon();
+    });
+    els.name.addEventListener('blur', function () {
+      if (draft.name !== null) {
+        draft.name = draft.name.trim();
+      }
+      renderName();
+    });
+    els.name.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        els.name.blur();
+      }
+    });
+    els.pressButton.addEventListener('click', press);
+
+    [els.tabShelf, els.tabPressings].forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        showPanel(tab === els.tabShelf ? 'shelf' : 'pressings');
+      });
+      tab.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          var next = event.key === 'Home' ? 'shelf' : event.key === 'End' ? 'pressings'
+            : panel === 'shelf' ? 'pressings' : 'shelf';
+          showPanel(next, true);
+        }
+      });
+    });
+
+    els.shelfTabs.addEventListener('click', function (event) {
+      var tab = event.target.closest('[data-kind]');
+      if (tab) {
+        showCategory(tab.dataset.kind);
+      }
+    });
+    els.shelfTabs.addEventListener('keydown', onShelfTabsKey);
+    els.search.addEventListener('input', function () {
+      query = els.search.value;
+      els.searchClear.hidden = !query;
+      renderShelf();
+    });
+    els.searchClear.addEventListener('click', function () {
+      query = '';
+      els.search.value = '';
+      els.searchClear.hidden = true;
+      renderShelf();
+      els.search.focus();
+    });
+    els.newToggle.addEventListener('click', function () {
+      onlyNew = !onlyNew;
+      renderShelf();
+    });
+    els.grid.addEventListener('pointerdown', onTileDown);
+    els.grid.addEventListener('click', onTileClick);
+    els.grid.addEventListener('contextmenu', function (event) {
+      // A long press picks a tile up rather than opening the menu.
+      if (event.target.closest('.part-tile') && drag && drag.touch) {
+        event.preventDefault();
+      }
+    });
+
+    els.tradeOpen.addEventListener('click', openTrade);
+    els.tradeCancel.addEventListener('click', closeTrade);
+    els.tradeAuto.addEventListener('click', autoFill);
+    els.tradeGo.addEventListener('click', tradeUp);
+    els.tradeSlots.addEventListener('click', function (event) {
+      var slot = event.target.closest('.trade__slot--filled');
+      if (slot) {
+        tradeTakeBack(Number(slot.dataset.index));
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && trade && !trading && !event.defaultPrevented) {
+        if (document.querySelector('dialog[open]')) {
+          return;
+        }
+        closeTrade();
+      }
+    });
+
+    document.addEventListener('musichub:walletchange', onWalletChange);
+    document.addEventListener('musichub:items', onItems);
+    window.addEventListener('pagehide', leave);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        leave();
+      }
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) {
+        // Back from the cache: a new visit, with what's new now.
+        visitNew = {};
+        placed = {};
+        ack = {};
+        takeFresh(wallet.pressing());
+        renderShelf();
+      }
+    });
   }
 
   MusicHub.sync.ready(function () {
+    var root = document.querySelector('.pressing');
+    if (!root) {
+      return;
+    }
     MusicHub.vinylParts.clearBadge();
-    renderSummary();
-    document.addEventListener('musichub:walletchange', renderSummary);
+    [
+      ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
+      ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['name', 'pressing-name'],
+      ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
+      ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],
+      ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
+      ['panelPressings', 'panel-pressings'], ['pressingsCount', 'pressings-count'], ['pressingsEmpty', 'pressings-empty'],
+      ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
+      ['searchClear', 'shelf-search-clear'], ['collected', 'shelf-collected'], ['newToggle', 'shelf-new'],
+      ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
+      ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
+      ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
+    ].forEach(function (pair) {
+      els[pair[0]] = document.getElementById(pair[1]);
+    });
+
+    var pressing = wallet.pressing();
+    var stored = pressing.draft;
+    draft = cleanDraft(stored, pressing.parts);
+    if (stored && JSON.stringify(draft.recipe) !== JSON.stringify(stored.recipe)) {
+      // Parts it held are gone (traded away elsewhere): stored as it is now.
+      saveDraft();
+    }
+    takeFresh(pressing);
+    // The page opens on the first category with something new.
+    var first = CATEGORIES.filter(function (cat) {
+      return Object.keys(visitNew).some(function (id) {
+        var item = parts.item(id);
+        return item && item.kind === cat.kind && pressing.parts[id];
+      });
+    })[0];
+    category = first ? first.kind : 'base';
+
+    watchPreviews();
+    bind();
+    showPanel('shelf');
+    renderAll();
   });
+
+  // For step 5 (pressing) to build on.
+  MusicHub.pressing = {
+    PRESS_PRICE: PRESS_PRICE,
+    draft: function () {
+      return clone(draft);
+    },
+    render: function () {
+      renderAll();
+    },
+  };
 })(window.MusicHub);

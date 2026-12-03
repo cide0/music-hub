@@ -2,7 +2,8 @@
  * Small synthesised sounds, through the wallet's audio context and limiter
  * like the coins: a tone that sweeps and dies away, a burst of filtered
  * noise, a chord of little bells. Shared by the Store, the unboxing and the
- * Daily Spin - and the Pressing items' own sound (item).
+ * Daily Spin - the Pressing items' own sound (item) and the Pressing
+ * page's mold and trade-up (pressing).
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -85,6 +86,25 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
+   * The item sound's landing: a warm two-note bell, root then fifth, a
+   * little detuned like a music box - a shard adds a third, higher note and
+   * a glittering shimmer tail.
+   */
+  function landingChime(ctx, at, shard) {
+    var root = 784;
+    musicBox(ctx, at, root, 0.085, 1.1);
+    musicBox(ctx, at + 0.11, root * 1.5, 0.075, 1.2);
+    if (shard) {
+      musicBox(ctx, at + 0.22, root * 2, 0.07, 1.3);
+      for (var j = 0; j < 12; j += 1) {
+        var note = [3136, 3520, 3951, 4699, 5274][Math.floor(Math.random() * 5)];
+        tone(ctx, at + 0.28 + j * 0.06 + Math.random() * 0.03, note, note, 0.018 * (1 - j / 14), 0.3);
+      }
+      noise(ctx, at + 0.25, 0.9, 'highpass', 6500, 0.7, 0.025, 0.08);
+    }
+  }
+
+  /**
    * A Pressing item arriving (vinyl-parts.js), on every source alike. As
    * the card leaves: a soft vinyl pop - a needle dropping into a groove,
    * with a breath of crackle - and an airy whoosh rising with the flight.
@@ -116,19 +136,7 @@ window.MusicHub = window.MusicHub || {};
         // The air rising with the flight.
         noise(ctx, at + 0.04, flight * 0.95, 'bandpass', 450, 1.4, 0.07, flight * 0.6, 3800);
       }
-      // Landing: root, then the fifth.
-      var root = 784;
-      musicBox(ctx, landAt, root, 0.085, 1.1);
-      musicBox(ctx, landAt + 0.11, root * 1.5, 0.075, 1.2);
-      if (shard) {
-        // A third note an octave up, and a glittering shimmer tail.
-        musicBox(ctx, landAt + 0.22, root * 2, 0.07, 1.3);
-        for (var j = 0; j < 12; j += 1) {
-          var note = [3136, 3520, 3951, 4699, 5274][Math.floor(Math.random() * 5)];
-          tone(ctx, landAt + 0.28 + j * 0.06 + Math.random() * 0.03, note, note, 0.018 * (1 - j / 14), 0.3);
-        }
-        noise(ctx, landAt + 0.25, 0.9, 'highpass', 6500, 0.7, 0.025, 0.08);
-      }
+      landingChime(ctx, landAt, shard);
     } catch (err) {
       console.warn('Could not play the item sound', err);
       return null;
@@ -136,11 +144,181 @@ window.MusicHub = window.MusicHub || {};
     return { at: at, landAt: landAt };
   }
 
+  /* ------------------------------------------------- the Pressing page */
+
+  /*
+   * The Pressing page's own sounds (pressing.js): the mold's - a part
+   * seating, a drop refused, the tick of turning, Remix's rattle - and the
+   * trade-up's steps. Each gets its context from the wallet, so Sound
+   * effects off plays nothing; each that fails is only logged.
+   */
+  function run(name, fn) {
+    var ctx = wallet.audioContext();
+    if (!ctx) {
+      return;
+    }
+    try {
+      fn(ctx, ctx.currentTime + 0.005);
+    } catch (err) {
+      console.warn('Could not play the sound "' + name + '"', err);
+    }
+  }
+
+  /** A sustained oscillator gliding from `from` to `to` Hz over `length` s, swelling to `peak`. */
+  function glide(ctx, at, from, to, length, peak, type, lowpass) {
+    var osc = ctx.createOscillator();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    var gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), at + length * 0.85);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    var last = osc;
+    if (lowpass) {
+      var filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(lowpass[0], at);
+      filter.frequency.exponentialRampToValueAtTime(lowpass[1], at + length);
+      last = last.connect(filter);
+    }
+    last.connect(gain).connect(wallet.audioOutput());
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  var pressing = {
+    /** A part dropped into the mold: a soft clack, like a puzzle piece seating. */
+    clack: function () {
+      run('clack', function (ctx, at) {
+        noise(ctx, at, 0.035, 'bandpass', 2100, 2.2, 0.22, 0.001);
+        tone(ctx, at, 330, 170, 0.16, 0.07, 'triangle');
+        // The piece settling a hair later.
+        noise(ctx, at + 0.032, 0.025, 'bandpass', 1500, 2.5, 0.09, 0.001);
+        tone(ctx, at + 0.032, 240, 150, 0.06, 0.05, 'triangle');
+      });
+    },
+    /** A part sent back to the shelf: the clack, lifted out. */
+    unclack: function () {
+      run('unclack', function (ctx, at) {
+        noise(ctx, at, 0.03, 'bandpass', 1600, 2.2, 0.12, 0.001);
+        tone(ctx, at, 200, 300, 0.09, 0.06, 'triangle');
+      });
+    },
+    /** A drop refused: two short low buzzes, with the shake. */
+    refused: function () {
+      run('refused', function (ctx, at) {
+        [0, 0.15].forEach(function (offset) {
+          var osc = ctx.createOscillator();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(116, at + offset);
+          var filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 900;
+          var gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, at + offset);
+          gain.gain.exponentialRampToValueAtTime(0.07, at + offset + 0.008);
+          gain.gain.setValueAtTime(0.07, at + offset + 0.085);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + offset + 0.11);
+          osc.connect(filter).connect(gain).connect(wallet.audioOutput());
+          osc.start(at + offset);
+          osc.stop(at + offset + 0.13);
+        });
+      });
+    },
+    /** Turning a part: a tiny tick, at every 15° passed. */
+    tick: function () {
+      run('tick', function (ctx, at) {
+        tone(ctx, at, 2600, 2100, 0.045, 0.025, 'triangle');
+        noise(ctx, at, 0.006, 'highpass', 4000, 0.7, 0.05, 0.001);
+      });
+    },
+    /** Remix: a quick shuffling rattle, like dice in a cup. */
+    rattle: function () {
+      run('rattle', function (ctx, at) {
+        for (var i = 0; i < 11; i += 1) {
+          var when = at + i * 0.03 + Math.random() * 0.022;
+          var pitch = 900 + Math.random() * 900;
+          noise(ctx, when, 0.018 + Math.random() * 0.015, 'bandpass', 2200 + Math.random() * 2600, 3, 0.07 + Math.random() * 0.07, 0.001);
+          tone(ctx, when, pitch, pitch * 0.8, 0.035, 0.03, 'triangle');
+        }
+      });
+    },
+    /**
+     * A copy put in trade-up slot `step` (0-4): a soft click, one step
+     * higher for each slot filled; `falling` (taken back) plays it falling.
+     */
+    slot: function (step, falling) {
+      run('slot', function (ctx, at) {
+        var pitch = 523 * Math.pow(2, (Math.max(0, Math.min(4, step)) * 2) / 12);
+        noise(ctx, at, 0.02, 'bandpass', 2400, 2, 0.1, 0.001);
+        if (falling) {
+          tone(ctx, at, pitch * 1.06, pitch * 0.8, 0.1, 0.12, 'triangle');
+        } else {
+          tone(ctx, at, pitch * 0.94, pitch, 0.1, 0.12, 'triangle');
+          tone(ctx, at, pitch * 2, pitch * 2, 0.025, 0.06);
+        }
+      });
+    },
+    /**
+     * The trade-up's spin, `length` s: a whir gliding up as the five items
+     * circle faster, with a crackle of energy getting denser.
+     */
+    spin: function (length) {
+      run('spin', function (ctx, at) {
+        var span = Math.max(0.3, length || 1.3);
+        glide(ctx, at, 70, 420, span, 0.08, 'sawtooth', [400, 2600]);
+        glide(ctx, at, 140, 840, span, 0.03, 'triangle');
+        noise(ctx, at, span, 'bandpass', 500, 1.2, 0.05, span * 0.8, 3200);
+        for (var i = 0; i < 26; i += 1) {
+          var t = Math.sqrt(Math.random());
+          noise(ctx, at + t * span, 0.005 + Math.random() * 0.006, 'highpass', 2500 + Math.random() * 4000, 0.8, 0.03 + t * 0.06, 0.001);
+        }
+      });
+    },
+    /** The five fusing: a short reversed swell, sucked into the glowing ball. */
+    fuse: function () {
+      run('fuse', function (ctx, at) {
+        var length = 0.34;
+        var buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate);
+        var data = buffer.getChannelData(0);
+        for (var i = 0; i < data.length; i += 1) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        var source = ctx.createBufferSource();
+        source.buffer = buffer;
+        var filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1.6;
+        filter.frequency.setValueAtTime(300, at);
+        filter.frequency.exponentialRampToValueAtTime(3800, at + length);
+        var gain = ctx.createGain();
+        // Swelling up, then cut off dead: a sound played backwards.
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.2, at + length);
+        gain.gain.linearRampToValueAtTime(0.0001, at + length + 0.012);
+        source.connect(filter).connect(gain).connect(wallet.audioOutput());
+        source.start(at);
+        source.stop(at + length + 0.02);
+        glide(ctx, at, 180, 900, length, 0.06, 'sine');
+      });
+    },
+    /** The burst into the new item: a bright pop, then the item sound's landing chime. */
+    burst: function (shard) {
+      run('burst', function (ctx, at) {
+        tone(ctx, at, 1200, 140, 0.22, 0.09, 'sine');
+        noise(ctx, at, 0.05, 'highpass', 1800, 0.7, 0.2, 0.001);
+        landingChime(ctx, at + 0.07, !!shard);
+      });
+    },
+  };
+
   MusicHub.sfx = {
     tone: tone,
     noise: noise,
     chime: chime,
     play: play,
     item: item,
+    pressing: pressing,
   };
 })(window.MusicHub);

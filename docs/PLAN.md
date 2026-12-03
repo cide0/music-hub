@@ -665,7 +665,7 @@ Routes: `/store` and `/collection`, both tabs after Albums (the Album Suggester'
 
 ### Pressing
 
-Route: `/pressing`, the tab after Collection ("Vinyl pressing"), behind the usual Spotify-login gating. The full plan is `docs/Pressing – Page Plan.md`; built so far: the parts catalog (`vinyl-parts.js`, drawn by `vinyl.js`) and earning items. The page itself is a placeholder until its mold arrives.
+Route: `/pressing`, the tab after Collection ("Vinyl pressing"), behind the usual Spotify-login gating. The full plan is `docs/Pressing – Page Plan.md`; built so far: the parts catalog (`vinyl-parts.js`, drawn by `vinyl.js`), earning items, and the page with its mold, parts shelf and trading up (`pressing.js`). Pressing itself and Your pressings come next.
 
 **Earning items:** an item is one roll of the catalog (a part 95% of the time, a shard 5%), handed out by `MusicHub.vinylParts.grant(source, key, { from })`:
 
@@ -685,6 +685,18 @@ A keyed grant does nothing once its key is in `store.rewarded`; the key and the 
 
 **The item sound** (`MusicHub.sfx.item({ shard })`): a soft vinyl pop with a breath of crackle and an airy whoosh as the card leaves, a detuned music-box bell (root, then fifth) as it lands - a shard adds a higher third note and a glittering shimmer. It follows Sound effects, and in the Play view Settings' "Item sound while playing an album".
 
+**The page** (`views/pressing.ejs`, `public/js/pressing.js`): two columns - the mold, its name, Press vinyl and the recipe on the left; a panel with two tabs, **Parts shelf** and **Your pressings** ("Your pressings · 3"; "Nothing pressed yet." for now), on the right. Stacked, mold first, at 900px and narrower. The panel opens on the shelf; the chosen tab is remembered for the visit only.
+
+- **The mold** (max 440px) shows the record live (`vinyl.renderCustom`, blank Test Pressing label), standing still; empty, it's Standard Black with a dashed outline and "Drag parts here". Parts go in by dragging a tile onto it (pointer events; on touch only after a short press-and-hold, so a swipe scrolls), a tap/click, or Enter on a focused tile. Slots: 1 base (a new one replaces it), 3 patterns, 12 shards, 3 effects - one more is refused with a shake, two buzzes and "3 patterns max" (read out too); the same effect twice is refused. A part's seed is rolled as it's placed; it goes on top of its stack and is selected.
+- **The recipe** lists everything, top layer first (mini preview, name, kind and angle). A row - or a tap on the mold (the top shard under it, else the patterns in turn, else the base) - selects a part, outlined on the mold with a handle on the rim. Patterns and shards turn: dragging round the mold (snapping to 5°, Shift free), the ⟲ / ⟳ buttons (15°) or ←/→ (5°, Shift 15°), with a tick every 15°. ↑ / ↓ move a part within its stack; × sends it back. **Remix** rolls every pattern's, shard's and effect's seed again; **Clear** sends everything back.
+- **Name:** filled in from the parts ("Teal Translucent With Gold Marble & 4 Shards"; counted - "3 Patterns", "18 Parts" - when that's over 40 characters) until the user types their own (max 40); emptying the field brings the automatic one back.
+- **Press vinyl · 500** needs a part from the shelf and 500 coins (`PRESS_PRICE`); short of coins it's greyed with "Not enough coins" from the first paint (an inline script, like the Store's offers). The press itself comes with the next step.
+- **Draft:** `pressing.draft` = `{ name, recipe }` (null when empty), stored as it changes (typing and key turns after a short pause), so it survives a reload or device switch; its parts count as in use on the shelf. A draft holding copies that are gone (traded in another tab) lets go of them.
+- **The shelf:** category tabs Bases / Patterns / Effects / Shards with their copies and new ones ("Patterns 41 · 3 new"; with a search, only the matches), a search (name, colour, family), "N of 3,700 collected" (`pressing.received`), a **New** toggle and **Trade up**. Tiles: a lazily drawn preview (IntersectionObserver; kept once drawn, animated only while in view), the name, "×3", "×2 left" when copies are in the mold, greyed at 0, a purple bar along the bottom (gold for a shard). Sorted new first, then catalog order; Standard Black (∞) leads the bases. The page opens on the first tab with something new.
+- **New labels:** the copies in `pressing.fresh` wear a New tag ("×2 new", gold on a shard). A tile's tag goes when one of its copies is placed; the rest go when the page is left (`pagehide`, or hidden) - only those the page has shown, so items arriving afterwards keep theirs. Items arriving while the page is open (`musichub:items`) land on the shelf with their tag and a hop.
+- **Trading up:** five spare copies (beyond an item's first, not counting the draft's; Standard Black never) make one new item. Trade up (disabled with "Needs 5 spare copies" until there are five) opens 5 slots over the shelf, which then lists only spares ("×3 spare"). A tile puts a copy in the next slot, a filled slot takes it back, **Auto-fill** fills from the most-duplicated items first; Cancel or Escape leaves everything as it was. **Trade up** takes the five and adds a newly rolled item (95% part, 5% shard; `vinylParts.receive`) in one `store` write, then the five spin into a glowing ball in the middle slot, it bursts into the new item's card (purple glow, gold with sparkles for a shard) and that drops onto its tile with a New tag.
+- **Sounds** (`MusicHub.sfx.pressing`, through `wallet.audioContext()`, so Sound effects off plays nothing): a soft clack as a part seats, two low buzzes when refused, a tick every 15° turned, a rattle for Remix; trading up: a click a step higher per slot filled (falling when one is taken back), a whir gliding up with crackle for the spin, a reversed swell as they fuse, a pop and the item sound's landing chime for the burst. Reduced motion: no shake, spin or flight - the trade-up shows its result with only the burst's sound.
+
 ```
 store.pressing: {
   parts: { "pattern:marble:gold": 3, ... },   // on the shelf
@@ -693,7 +705,9 @@ store.pressing: {
   unseen: 2,                                   // the navbar badge
   listenMs: 372000,                            // listening towards the next item
   backfilled: true,                            // the one-off backfill has run
-  draft: null, pressings: []                   // the mold and the pressed records (to come)
+  draft: { name: null, recipe: { base, patterns: [{ part, angle, seed }], shards: [...], effects: [{ part, seed }] } },
+                                               // the mold (null when empty); name null = the automatic one
+  pressings: []                                // the pressed records (to come)
 }
 ```
 
