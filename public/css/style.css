@@ -8754,6 +8754,587 @@ button.turntable__power:focus-visible {
   display: none;
 }
 
+/* The mold's heading: "Editing <name>" and the New vinyl button to go back. */
+.mold__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.mold__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mold__new {
+  min-height: 40px;
+  padding: 0.25rem 1rem;
+}
+
+.mold__new[hidden] {
+  display: none;
+}
+
+/* A pressed record in the mold: a solid accent ring round the bed. */
+.mold--editing {
+  box-shadow:
+    inset 0 0 0 2px var(--color-accent),
+    inset 0 6px 22px color-mix(in srgb, var(--color-black) 80%, transparent);
+}
+
+/* A pressed record's own parts in the recipe: a lock instead of the buttons. */
+.recipe-row--locked {
+  background-color: color-mix(in srgb, var(--color-surface-raised) 45%, var(--color-surface));
+}
+
+.recipe-row--locked.recipe-row--selected {
+  background-color: var(--color-surface-new);
+}
+
+.recipe-row__lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--color-text-muted);
+}
+
+.recipe-row__lock svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The Your pressings tab hops as a pressed record lands on it. */
+.panel-tabs__tab--pop {
+  animation: pressing-tab-pop 0.45s ease-out;
+}
+
+@keyframes pressing-tab-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.08); color: var(--color-text); }
+  100% { transform: scale(1); }
+}
+
+/* ---- Your pressings: a card per pressed record, newest first. */
+.pressings__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pressings__list:empty {
+  display: none;
+}
+
+.pressing-card {
+  --record-glow: var(--color-accent);
+  --record-accent: var(--color-accent);
+  position: relative;
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface-raised);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pressing-card--playing {
+  border-color: var(--record-glow);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--record-glow) 35%, transparent);
+}
+
+/* The record loaded into the mold to add parts to. */
+.pressing-card--editing {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent), 0 0 18px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+.pressing-card--highlight {
+  animation: pressing-card-highlight 1.6s ease-out;
+}
+
+@keyframes pressing-card-highlight {
+  0%, 30% {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent), 0 0 30px color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+}
+
+.pressing-card__record {
+  position: relative;
+  align-self: center;
+  width: 112px;
+  aspect-ratio: 1;
+  margin: 0.5rem;
+}
+
+.pressing-card__record .vinyl {
+  inset: 0;
+}
+
+.pressing-card--playing .vinyl__disc {
+  animation-play-state: running;
+}
+
+.pressing-card__body {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.875rem 1rem;
+}
+
+/* The record's pattern behind the text, always there - stronger while it spins. */
+.pressing-card .vinyl-backdrop {
+  opacity: 0.55;
+}
+
+.pressing-card--playing .vinyl-backdrop {
+  opacity: 1;
+}
+
+.pressing-card__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.pressing-card__title[hidden] {
+  display: none;
+}
+
+.pressing-card__open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  text-shadow: 0 1px 6px var(--color-black);
+}
+
+.pressing-card__open:hover {
+  text-decoration: underline;
+}
+
+.pressing-card__rename {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pressing-card__rename[hidden] {
+  display: none;
+}
+
+.pressing-card__meta {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 0.875rem;
+  text-shadow: 0 1px 6px var(--color-black);
+}
+
+.pressing-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.pressing-card__actions .button {
+  min-height: 40px;
+  padding: 0.25rem 0.875rem;
+}
+
+.pressings__collection {
+  margin: 1rem 0 0;
+  text-align: center;
+}
+
+.pressings__collection[hidden] {
+  display: none;
+}
+
+/* ---- The record press: a dialog like the Mystery Vinyl's unboxing. */
+.press-dialog {
+  --record-glow: var(--color-accent);
+  --record-accent: var(--color-accent);
+  --press-size: 200px;
+  width: min(460px, calc(100vw - 2rem));
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 36%,
+      color-mix(in srgb, var(--record-glow) 18%, var(--color-surface)),
+      var(--color-surface) 70%);
+}
+
+.press-dialog .wheel__close {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-color: var(--color-purple-800);
+  background-color: var(--color-purple-900);
+  color: var(--color-text);
+}
+
+.press-dialog .wheel__close:hover:not(:disabled):not([aria-disabled='true']) {
+  border-color: var(--color-purple-700);
+  background-color: var(--color-purple-800);
+}
+
+/* Greyed out until the record is out of the press. */
+.press-dialog .wheel__close:disabled {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.press-stage {
+  position: relative;
+  height: calc(var(--press-size) + 110px);
+  overflow: hidden;
+}
+
+/* The press bed: the record at its middle, everything else stacked over it. */
+.press-machine {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  width: var(--press-size);
+  height: var(--press-size);
+  translate: -50% 0;
+}
+
+.press-machine > * {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+/* The lower die: a steel ring round where the record lies. */
+.press-machine__bed {
+  width: 118%;
+  height: 118%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--color-black) 0 83%, transparent 84%),
+    conic-gradient(from 200deg, var(--press-steel-dark), var(--press-steel), var(--press-steel-light),
+      var(--press-steel), var(--press-steel-dark), var(--press-steel), var(--press-steel-dark));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-black) 70%, transparent);
+  transform: translate(-50%, -50%);
+}
+
+.press-machine__melt {
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%);
+}
+
+.press-machine__melt > * {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.press-machine__part {
+  width: 26%;
+  aspect-ratio: 1;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--item-glow) 60%, transparent));
+}
+
+.press-machine__part--shard {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--item-shard-gold) 60%, transparent));
+}
+
+.press-machine__part .vinyl,
+.press-machine__old .vinyl {
+  inset: 0;
+}
+
+.press-machine__old {
+  width: 100%;
+  height: 100%;
+}
+
+/* The finished record, under its heat and the sheen. */
+.press-machine__disc {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.press-machine__record {
+  position: absolute;
+  inset: 0;
+}
+
+.press-machine__record .vinyl {
+  inset: 0;
+}
+
+.press-stage--done .press-machine__record .vinyl__disc {
+  animation-play-state: running;
+  box-shadow:
+    0 6px 18px color-mix(in srgb, var(--color-black) 55%, transparent),
+    0 0 36px color-mix(in srgb, var(--record-glow) 55%, transparent);
+}
+
+.press-machine__heat {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--press-hot-bright), var(--press-hot) 62%,
+    color-mix(in srgb, var(--press-hot) 70%, var(--color-black)));
+  mix-blend-mode: hard-light;
+  pointer-events: none;
+}
+
+.press-machine__sheen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 30%,
+    color-mix(in srgb, var(--press-steam) 60%, transparent) 50%, transparent 70%);
+  pointer-events: none;
+}
+
+/* The flash: the ragged ring of excess vinyl round the edge, still hot. */
+.press-machine__flash {
+  width: 120%;
+  height: 120%;
+  overflow: visible;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.press-machine__flash path {
+  fill: var(--press-hot);
+  filter: drop-shadow(0 0 3px var(--press-hot-bright));
+}
+
+/* The hot puck the parts melt into. */
+.press-machine__puck {
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle at 42% 38%, var(--press-hot-bright), var(--press-hot) 58%,
+    color-mix(in srgb, var(--press-hot) 60%, var(--color-black)));
+  box-shadow:
+    0 0 22px var(--press-hot),
+    0 0 50px color-mix(in srgb, var(--press-hot) 55%, transparent);
+  transform: translate(-50%, -50%) scale(0.1);
+}
+
+/* The trimming blade, going once round the rim. */
+.press-machine__blade {
+  width: 124%;
+  height: 124%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.press-machine__blade span {
+  position: absolute;
+  top: -2%;
+  left: 50%;
+  width: 12px;
+  height: 26px;
+  border-radius: 2px 2px 6px 6px;
+  background: linear-gradient(90deg, var(--press-steel-dark), var(--press-steel-light) 55%, var(--press-steel));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--press-steel-light) 60%, transparent);
+  clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
+  translate: -50% 0;
+}
+
+/* The heat glowing out from under the plate while it presses. */
+.press-machine__glow {
+  width: 124%;
+  height: 124%;
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow:
+    0 0 26px 6px color-mix(in srgb, var(--press-hot) 80%, transparent),
+    inset 0 0 20px color-mix(in srgb, var(--press-hot-bright) 60%, transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The steel press plate, the app's vinyl logo engraved in it - waiting
+   above the dialog until it drops. */
+.press-machine__plate {
+  width: 116%;
+  height: 116%;
+  border: 3px solid var(--press-steel-dark);
+  border-radius: 50%;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--press-steel-light) 70%, transparent), transparent 55%),
+    repeating-radial-gradient(circle, var(--press-steel) 0 2px, color-mix(in srgb, var(--press-steel) 85%, var(--press-steel-dark)) 2px 3px),
+    var(--press-steel);
+  box-shadow:
+    0 12px 28px color-mix(in srgb, var(--color-black) 75%, transparent),
+    inset 0 2px 0 var(--press-steel-light),
+    inset 0 -3px 6px var(--press-steel-dark);
+  transform: translate(-50%, -50%) translateY(calc(var(--press-size) * -1.7));
+}
+
+.press-machine__logo {
+  position: absolute;
+  inset: 16%;
+  width: 68%;
+  height: 68%;
+}
+
+.press-machine__engrave {
+  fill: none;
+  stroke: var(--press-steel-dark);
+  stroke-width: 2.2;
+  filter: drop-shadow(0 1px 0 var(--press-steel-light));
+}
+
+.press-machine__engrave--thin {
+  stroke-width: 1.2;
+}
+
+.press-machine__engrave--fill {
+  fill: var(--press-steel-dark);
+}
+
+/* The steam jets at both sides of the plate. */
+.press-machine__steam {
+  width: 0;
+  height: 0;
+}
+
+.press-machine__steam--left {
+  left: -4%;
+}
+
+.press-machine__steam--right {
+  left: 104%;
+}
+
+.press-machine__puff {
+  position: absolute;
+  top: -20px;
+  left: -20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--press-steam) 85%, transparent),
+    color-mix(in srgb, var(--press-steam) 30%, transparent) 50%, transparent 70%);
+  pointer-events: none;
+}
+
+/* The pressure gauge beside the press. */
+.press-gauge {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 72px;
+  height: 72px;
+}
+
+.press-gauge__rim {
+  fill: var(--press-steel);
+  stroke: var(--press-steel-dark);
+  stroke-width: 3;
+}
+
+.press-gauge__face {
+  fill: var(--press-gauge-face);
+}
+
+.press-gauge__red {
+  fill: none;
+  stroke: var(--press-gauge-red);
+  stroke-width: 7;
+}
+
+.press-gauge__ticks line {
+  stroke: var(--press-gauge-ink);
+  stroke-width: 2.5;
+}
+
+.press-gauge__needle {
+  stroke: var(--press-gauge-red);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  transform: rotate(-120deg);
+}
+
+.press-gauge__hub {
+  fill: var(--press-gauge-ink);
+}
+
+/* The result: like the unboxing's. */
+.press-result {
+  position: relative;
+  padding: 0 1.25rem 1.25rem;
+  text-align: center;
+}
+
+/* Hidden, it still holds its space (invisible, out of reach of clicks,
+   focus and screen readers), so the dialog is one size throughout. */
+.press-result[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+
+.press-result:not([hidden]) {
+  animation: reveal-in 0.4s ease-out;
+}
+
+.press-result__meta {
+  margin: 0.125rem 0 0;
+  color: var(--color-text-soft);
+  font-size: 0.9375rem;
+}
+
+/* With reduced motion the result just fades in over the still record. */
+.press-stage--still .press-machine__record {
+  animation: press-fade 0.3s ease-out;
+}
+
+@keyframes press-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* A pressed record flying to the Your pressings tab (Keep for later). */
+.press-flyer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1001;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+.press-flyer .vinyl {
+  inset: 0;
+}
+
 @media (max-width: 900px) {
   .pressing__layout {
     grid-template-columns: minmax(0, 1fr);
@@ -8774,6 +9355,37 @@ button.turntable__power:focus-visible {
     width: 56px;
     height: 56px;
   }
+
+  /* The press scaled to fit; the gauge keeps to its corner. */
+  .press-dialog {
+    --press-size: 168px;
+  }
+
+  .press-gauge {
+    right: 8px;
+    bottom: 8px;
+    width: 58px;
+    height: 58px;
+  }
+
+  .press-dialog .unbox__actions .button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 900px) {
+  /* One card per row: the actions full width under the card's text. */
+  .pressing-card {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .pressing-card__record {
+    width: 92px;
+  }
+
+  .pressing-card__actions .button {
+    flex: 1 1 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -8781,7 +9393,10 @@ button.turntable__power:focus-visible {
   .is-shaking,
   .part-tile--arrived,
   .trade__ball--burst,
-  .trade__ring {
+  .trade__ring,
+  .panel-tabs__tab--pop,
+  .pressing-card--highlight,
+  .press-result:not([hidden]) {
     animation: none;
   }
 }

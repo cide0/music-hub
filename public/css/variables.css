@@ -311,6 +311,17 @@
   --item-glow: var(--color-purple-300);
   --item-shard-gold: var(--rarity-gold-bright);
   --item-badge-bg: var(--color-accent);
+  /* The Pressing page's record press (pressing.js): the steel of its
+     plate, the hot puck's orange glow and the steam hissing out. */
+  --press-steel: #8F98A3;
+  --press-steel-light: #DCE1E6;
+  --press-steel-dark: #3E444C;
+  --press-hot: #FF6A13;
+  --press-hot-bright: #FFC15C;
+  --press-steam: #F3F5F7;
+  --press-gauge-face: #EFEBE2;
+  --press-gauge-ink: #23262B;
+  --press-gauge-red: var(--vinyl-red);
   --rainbow-1: var(--vinyl-red);
   --rainbow-2: var(--vinyl-orange);
   --rainbow-3: var(--vinyl-yellow);

@@ -16,8 +16,15 @@
  * labels (store.pressing.fresh) are cleared when the page is left, or a
  * tile's as soon as one of its copies goes in the mold.
  *
- * Step 5 (pressing itself) plugs in at press() below; the mold's state is
- * `draft`, drawn by renderMold() and stored by saveDraft().
+ * Press vinyl (PRESS_PRICE coins, at least one part from the shelf) takes
+ * the parts and the coins, stores the record in store.pressing.pressings
+ * ({ id, name, recipe, pressedAt }) and empties the draft - one `store`
+ * write - then plays the press in its dialog. Your pressings lists those
+ * records (rename, Press onto an album); a click on one loads it into the
+ * mold (`editing`): its parts locked, new ones added on top, Press again
+ * updating the same record. Nothing about that is stored until it's
+ * pressed, so the added parts are back on the shelf once it's left - and
+ * the stored new-vinyl draft is never touched meanwhile.
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -61,8 +68,27 @@ window.MusicHub = window.MusicHub || {};
 
   var els = {};
 
-  // The half-built record: { name: string | null, recipe }.
+  // The record in the mold: { name: string | null, recipe }. Normally the
+  // new-vinyl draft; while a pressed record is loaded (`editing`), that
+  // record - its entries marked `locked: true`, in memory only - with the
+  // new parts added to it, and name null for the record's own.
   var draft = { name: null, recipe: emptyRecipe() };
+  // A pressed record loaded into the mold to add parts to: { id, name } or null.
+  var editing = null;
+  // The press dialog is playing (nothing else may change meanwhile).
+  var pressBusy = false;
+  // The record shown in the press dialog: { id, name, recipe, updated }.
+  var pressed = null;
+  // A newly pressed record not yet landed on the Your pressings tab: its
+  // count goes up only as the record flies in (Keep for later).
+  var heldCount = 0;
+  // Your pressings: a card per record id ({ node, record, sig, ... }), the
+  // one being renamed, and the touch screens' spotlight.
+  var cards = {};
+  var renaming = null;
+  var spotlight = null;
+  var offscreen = null;
+  var NO_HOVER = window.matchMedia && window.matchMedia('(hover: none)').matches;
   // The part selected on the mold / in the recipe: { slot, index } or null.
   var selected = null;
   // The panel's tab ('shelf' | 'pressings') and the shelf's - for this visit only.
@@ -150,21 +176,96 @@ window.MusicHub = window.MusicHub || {};
     return recipe.base === STANDARD && !recipe.patterns.length && !recipe.shards.length && !recipe.effects.length;
   }
 
-  /** How many copies of each item `recipe` uses, by id (Standard Black not counted). */
-  function inUse(recipe) {
+  /**
+   * How many copies of each item `recipe` uses, by id (Standard Black not
+   * counted). `newOnly`: only the parts added to a pressed record - not
+   * its locked ones, nor its base.
+   */
+  function inUse(recipe, newOnly) {
     var use = {};
     function count(id) {
       use[id] = (use[id] || 0) + 1;
     }
-    if (recipe.base && recipe.base !== STANDARD) {
+    if (recipe.base && recipe.base !== STANDARD && !newOnly) {
       count(recipe.base);
     }
     ['patterns', 'shards', 'effects'].forEach(function (slot) {
       recipe[slot].forEach(function (entry) {
-        count(entry.part);
+        if (!(newOnly && entry.locked)) {
+          count(entry.part);
+        }
       });
     });
     return use;
+  }
+
+  /** The shelf's copies the mold holds: all of the draft's, or the parts added to a pressed record. */
+  function moldUse() {
+    return inUse(draft.recipe, !!editing);
+  }
+
+  /** The copies the stored new-vinyl draft holds (it keeps them while a pressed record is loaded). */
+  function homeUse(pressing) {
+    return inUse(cleanDraft(pressing.draft, pressing.parts).recipe);
+  }
+
+  /**
+   * Every copy in use, by id: the mold's - and, while a pressed record is
+   * loaded, the stored new-vinyl draft's too.
+   */
+  function used(pressing) {
+    var use = moldUse();
+    if (editing) {
+      var home = homeUse(pressing || wallet.pressing());
+      Object.keys(home).forEach(function (id) {
+        use[id] = (use[id] || 0) + home[id];
+      });
+    }
+    return use;
+  }
+
+  /** Whether the mold holds a part added to the loaded pressed record. */
+  function hasNewParts() {
+    return Object.keys(moldUse()).length > 0;
+  }
+
+  /** A part of a pressed record (and its base): can't be removed, turned or moved. */
+  function isLocked(slot, entry) {
+    return slot === 'base' ? !!editing : !!(entry && entry.locked);
+  }
+
+  /** Whether the part at `slot` can be turned: a pattern or shard that isn't locked. */
+  function canTurn(slot, entry) {
+    return turnable(slot) && !isLocked(slot, entry);
+  }
+
+  /** `recipe` as it's stored: a copy without the in-memory `locked` marks. */
+  function plainRecipe(recipe) {
+    var copy = clone(recipe);
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      copy[slot].forEach(function (entry) {
+        delete entry.locked;
+      });
+    });
+    return copy;
+  }
+
+  /** A pressed record's recipe for the mold: every entry of it locked. */
+  function lockedRecipe(recipe) {
+    var copy = { base: recipe.base || STANDARD, patterns: [], shards: [], effects: [] };
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      (Array.isArray(recipe[slot]) ? recipe[slot] : []).forEach(function (entry) {
+        if (!entry || typeof entry.part !== 'string') {
+          return;
+        }
+        var locked = { part: entry.part, seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : entry.part, locked: true };
+        if (slot !== 'effects') {
+          locked.angle = normalAngle(Number(entry.angle) || 0);
+        }
+        copy[slot].push(locked);
+      });
+    });
+    return copy;
   }
 
   function entryAt(slot, index) {
@@ -234,9 +335,16 @@ window.MusicHub = window.MusicHub || {};
   function saveDraft(also) {
     window.clearTimeout(saveTimer);
     saveTimer = 0;
+    // A pressed record in the mold is never stored as the draft: the
+    // new-vinyl draft stays as it was (only `also` is written).
+    if (editing && !also) {
+      return;
+    }
     var stored = isEmpty(draft.recipe) && !draft.name ? null : clone(draft);
     wallet.updatePressing(function (pressing) {
-      pressing.draft = stored;
+      if (!editing) {
+        pressing.draft = stored;
+      }
       if (also) {
         also(pressing);
       }
@@ -247,6 +355,10 @@ window.MusicHub = window.MusicHub || {};
   /** Stores the draft after a short pause (typing, turning by keys). */
   function saveSoon() {
     window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (editing) {
+      return;
+    }
     saveTimer = window.setTimeout(function () {
       saveDraft();
     }, SAVE_DELAY_MS);
@@ -301,8 +413,13 @@ window.MusicHub = window.MusicHub || {};
     return name;
   }
 
+  /** The name the field falls back to: the automatic one - or the loaded pressed record's own. */
+  function currentAuto() {
+    return editing ? editing.name : autoName(draft.recipe);
+  }
+
   function renderName() {
-    var auto = autoName(draft.recipe);
+    var auto = currentAuto();
     var focused = document.activeElement === els.name;
     els.name.placeholder = auto || 'Name your vinyl';
     if (draft.name !== null) {
@@ -324,11 +441,24 @@ window.MusicHub = window.MusicHub || {};
     // Standing still - only what a part's own drawing animates (lava, smoke) moves.
     vinyl.setPlaying(record, !reducedMotion());
     els.moldRecord.replaceChildren(record);
-    var empty = isEmpty(recipe);
+    var empty = !editing && isEmpty(recipe);
     els.mold.classList.toggle('mold--empty', empty);
-    els.remix.disabled = !(recipe.patterns.length || recipe.shards.length || recipe.effects.length);
-    els.clear.disabled = empty;
+    els.mold.classList.toggle('mold--editing', !!editing);
+    // Remix only rolls what isn't pressed yet; Clear only takes that off.
+    els.remix.disabled = !['patterns', 'shards', 'effects'].some(function (slot) {
+      return recipe[slot].some(function (entry) {
+        return !entry.locked;
+      });
+    });
+    els.clear.disabled = editing ? !hasNewParts() : empty;
     renderSelection();
+    renderHeading();
+  }
+
+  /** The mold's heading: "New vinyl" - or "Editing <name>", with the New vinyl button to go back. */
+  function renderHeading() {
+    els.moldTitle.textContent = editing ? 'Editing ' + editing.name : 'New vinyl';
+    els.moldNew.hidden = !editing;
   }
 
   /** The layer of the part at `slot` / `index` in the mold's record (patterns and shards). */
@@ -358,7 +488,8 @@ window.MusicHub = window.MusicHub || {};
     var overlay = els.overlay;
     overlay.replaceChildren();
     var entry = selectedEntry();
-    els.mold.classList.toggle('mold--turnable', !!(entry && turnable(selected.slot)));
+    var turns = !!(entry && canTurn(selected.slot, entry));
+    els.mold.classList.toggle('mold--turnable', turns);
     if (!entry) {
       return;
     }
@@ -373,7 +504,7 @@ window.MusicHub = window.MusicHub || {};
     } else {
       group.appendChild(svg('circle', { class: 'mold__outline', cx: 50, cy: 50, r: 49.6, 'vector-effect': 'non-scaling-stroke' }));
     }
-    if (turnable(selected.slot)) {
+    if (turns) {
       group.appendChild(svg('line', { class: 'mold__handle-line', x1: 50, y1: 15, x2: 50, y2: 4, 'vector-effect': 'non-scaling-stroke' }));
       group.appendChild(svg('circle', { class: 'mold__handle', cx: 50, cy: 4, r: 2.6, 'vector-effect': 'non-scaling-stroke' }));
     }
@@ -443,16 +574,20 @@ window.MusicHub = window.MusicHub || {};
    */
   function add(id, tile) {
     var item = parts.item(id);
-    if (!item || trading) {
+    if (!item || trading || pressBusy) {
       return;
     }
     var pressing = wallet.pressing();
     var recipe = draft.recipe;
-    if (leftOf(id, pressing, inUse(recipe)) <= 0) {
+    var slot = SLOT_OF[item.kind];
+    if (slot === 'base' && editing) {
+      refuse('A pressed record keeps its base', tile);
+      return;
+    }
+    if (leftOf(id, pressing, used(pressing)) <= 0) {
       refuse('No ' + item.name + ' left on your shelf', tile);
       return;
     }
-    var slot = SLOT_OF[item.kind];
     if (slot === 'base') {
       recipe.base = id;
     } else {
@@ -496,7 +631,7 @@ window.MusicHub = window.MusicHub || {};
   /** Sends the part at `slot` / `index` back to the shelf (a base: Standard Black again). */
   function removeAt(slot, index) {
     var entry = entryAt(slot, index);
-    if (!entry) {
+    if (!entry || isLocked(slot, entry)) {
       return;
     }
     var name = parts.item(entry.part).name;
@@ -522,7 +657,8 @@ window.MusicHub = window.MusicHub || {};
   function move(slot, index, by) {
     var list = draft.recipe[slot];
     var to = index + by;
-    if (!list || to < 0 || to >= list.length) {
+    // A new part moves past locked ones; a locked one stays put.
+    if (!list || to < 0 || to >= list.length || isLocked(slot, list[index])) {
       return;
     }
     var entry = list.splice(index, 1)[0];
@@ -554,7 +690,7 @@ window.MusicHub = window.MusicHub || {};
   /** Turns the selected part (a pattern or shard) by `by` degrees, clockwise. */
   function turnSelected(by, options) {
     var entry = selectedEntry();
-    if (!entry || !turnable(selected.slot)) {
+    if (!entry || !canTurn(selected.slot, entry)) {
       return;
     }
     var raw = (entry.angle || 0) + by;
@@ -571,11 +707,13 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
-  /** Remix: every pattern's, shard's and effect's seed rolled again. */
+  /** Remix: every pattern's, shard's and effect's seed rolled again (a pressed record's own stay). */
   function remix() {
     ['patterns', 'shards', 'effects'].forEach(function (slot) {
       draft.recipe[slot].forEach(function (entry) {
-        entry.seed = newSeed();
+        if (!entry.locked) {
+          entry.seed = newSeed();
+        }
       });
     });
     saveDraft();
@@ -585,8 +723,23 @@ window.MusicHub = window.MusicHub || {};
     status('Remixed');
   }
 
-  /** Clear: everything back to the shelf, the name back to the automatic one. */
+  /**
+   * Clear: everything back to the shelf, the name back to the automatic
+   * one - or, on a pressed record, only the parts added to it.
+   */
   function clearMold() {
+    if (editing) {
+      ['patterns', 'shards', 'effects'].forEach(function (slot) {
+        draft.recipe[slot] = draft.recipe[slot].filter(function (entry) {
+          return entry.locked;
+        });
+      });
+      selected = null;
+      sound('unclack');
+      renderAll();
+      status('The added parts are back on the shelf');
+      return;
+    }
     draft = { name: null, recipe: emptyRecipe() };
     selected = null;
     saveDraft();
@@ -663,7 +816,7 @@ window.MusicHub = window.MusicHub || {};
       x: event.clientX,
       y: event.clientY,
       turning: false,
-      can: !!(entry && turnable(selected.slot)),
+      can: !!(entry && canTurn(selected.slot, entry)),
       from: entry && entry.angle ? entry.angle : 0,
       at: angleAt(event.clientX, event.clientY),
       angle: entry && entry.angle ? entry.angle : 0,
@@ -736,7 +889,7 @@ window.MusicHub = window.MusicHub || {};
   function onTurnKey(event) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       var entry = selectedEntry();
-      if (!entry || !turnable(selected.slot)) {
+      if (!entry || !canTurn(selected.slot, entry)) {
         return;
       }
       event.preventDefault();
@@ -772,6 +925,7 @@ window.MusicHub = window.MusicHub || {};
     up: '<line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" />',
     down: '<line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" />',
     remove: '<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />',
   };
 
   function rowPreview(slot, entry) {
@@ -784,7 +938,8 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function rowMeta(slot, entry) {
-    return slotLabel(slot) + (turnable(slot) ? ' · ' + Math.round(entry.angle || 0) + '°' : '');
+    return slotLabel(slot) + (turnable(slot) ? ' · ' + Math.round(entry.angle || 0) + '°' : '')
+      + (isLocked(slot, entry) ? ' · Pressed' : editing ? ' · New' : '');
   }
 
   /** One row of the recipe: preview, name, and what can be done with it. */
@@ -805,10 +960,23 @@ window.MusicHub = window.MusicHub || {};
     text.appendChild(el('span', 'recipe-row__name', item.name));
     text.appendChild(el('span', 'recipe-row__meta', rowMeta(slot, entry)));
     pick.appendChild(text);
-    pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace('·', ','));
+    pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/·/g, ','));
     row.appendChild(pick);
 
     var actions = el('div', 'recipe-row__actions');
+    if (isLocked(slot, entry)) {
+      // Pressed: a lock where the turn, move and remove buttons would be.
+      var lock = el('span', 'recipe-row__lock');
+      lock.setAttribute('role', 'img');
+      lock.setAttribute('aria-label', 'Pressed, locked');
+      lock.title = 'Pressed - it stays as it is';
+      lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        + 'stroke-linejoin="round" aria-hidden="true">' + ICONS.lock + '</svg>';
+      actions.appendChild(lock);
+      row.classList.add('recipe-row--locked');
+      row.appendChild(actions);
+      return row;
+    }
     if (turnable(slot)) {
       actions.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
       actions.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
@@ -837,7 +1005,7 @@ window.MusicHub = window.MusicHub || {};
         rows.push(recipeRow(slot, i));
       }
     });
-    var empty = isEmpty(recipe);
+    var empty = !editing && isEmpty(recipe);
     if (!empty) {
       rows.push(recipeRow('base', 0));
     }
@@ -866,7 +1034,7 @@ window.MusicHub = window.MusicHub || {};
     preview.replaceWith(rowPreview(slot, entry));
     row.querySelector('.recipe-row__meta').textContent = rowMeta(slot, entry);
     var item = parts.item(entry.part);
-    row.querySelector('.recipe-row__select').setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace('·', ','));
+    row.querySelector('.recipe-row__select').setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/·/g, ','));
   }
 
   function onRecipeClick(event) {
@@ -905,26 +1073,498 @@ window.MusicHub = window.MusicHub || {};
 
   /* ------------------------------------------------------------- press */
 
-  /** Press vinyl: needs a part from the shelf and PRESS_PRICE coins. */
+  /**
+   * Press vinyl: needs a part from the shelf and PRESS_PRICE coins - on a
+   * loaded pressed record (Press again), a part added to it.
+   */
   function renderPress() {
     var short = wallet.balance() < PRESS_PRICE;
     els.press.classList.toggle('press--short', short);
     els.pressShort.hidden = !short;
-    els.pressButton.disabled = short || isEmpty(draft.recipe) || trading;
+    els.pressLabel.textContent = editing ? 'Press again' : 'Press vinyl';
+    els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy;
+  }
+
+  /** A new pressing's id: "p_" and a few random letters, not used yet. */
+  function newPressingId(pressings) {
+    var id;
+    do {
+      id = 'p_' + Math.random().toString(36).slice(2, 8);
+    } while (pressings.some(function (record) { return record.id === id; }));
+    return id;
+  }
+
+  /** How many parts a record is made of (its base unless it's Standard Black). */
+  function partCount(recipe) {
+    return (recipe.base && recipe.base !== STANDARD ? 1 : 0)
+      + (recipe.patterns || []).length + (recipe.shards || []).length + (recipe.effects || []).length;
   }
 
   /**
-   * STEP 5 HOOK - pressing the record. Step 5 replaces this body with the
-   * press: the parts in `draft.recipe` and PRESS_PRICE coins taken, the
-   * record added to store.pressing.pressings, all in one
-   * wallet.updatePressing() write, then the press animation. Until then
-   * the button only says so.
+   * Presses the record in the mold: its parts from the shelf (on a loaded
+   * pressed record, the ones added to it) and PRESS_PRICE coins are taken,
+   * and the record stored in Your pressings - a new one, or the loaded one
+   * updated in place (same id, pressed date and - unless the field changed
+   * it - name, the recipe grown) - with the new-vinyl draft emptied after a
+   * new one, all in one `store` write, before the animation even starts:
+   * a reload mid-press loses nothing. The mold then empties for the next
+   * record, or stays on the updated one.
    */
   function press() {
-    if (els.pressButton.disabled) {
+    if (els.pressButton.disabled || pressBusy) {
       return;
     }
-    MusicHub.notice.flash(els.message, 'Pressing is coming soon - your record is saved in the mold.');
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    var recipe = plainRecipe(draft.recipe);
+    var take = moldUse();
+    var typed = draft.name && draft.name.trim() ? draft.name.trim().slice(0, NAME_MAX) : null;
+    var name = typed || currentAuto() || 'Test Pressing';
+    var was = { draft: draft, editing: editing, selected: selected };
+    var record = null;
+    var oldRecipe = null;
+    // The mold as it'll be afterwards, set before the write so the change
+    // it announces finds it already so.
+    if (editing) {
+      editing = { id: editing.id, name: name };
+      draft = { name: null, recipe: lockedRecipe(recipe) };
+    } else {
+      draft = { name: null, recipe: emptyRecipe() };
+    }
+    selected = null;
+    var done = wallet.updatePressing(function (pressing, state) {
+      if (state.credits < PRESS_PRICE) {
+        return false;
+      }
+      var home = was.editing ? homeUse(pressing) : {};
+      var enough = Object.keys(take).every(function (id) {
+        return (pressing.parts[id] || 0) - (home[id] || 0) >= take[id];
+      });
+      if (!enough) {
+        return false;
+      }
+      var index = -1;
+      if (was.editing) {
+        index = pressing.pressings.findIndex(function (entry) {
+          return entry.id === was.editing.id;
+        });
+        if (index === -1) {
+          return false;
+        }
+      }
+      Object.keys(take).forEach(function (id) {
+        pressing.parts[id] -= take[id];
+        if (pressing.parts[id] <= 0) {
+          delete pressing.parts[id];
+        }
+        if (pressing.fresh[id]) {
+          pressing.fresh[id] = Math.min(pressing.fresh[id], pressing.parts[id] || 0);
+          if (!pressing.fresh[id]) {
+            delete pressing.fresh[id];
+          }
+        }
+      });
+      state.credits -= PRESS_PRICE;
+      if (was.editing) {
+        var old = pressing.pressings[index];
+        oldRecipe = old.recipe;
+        record = { id: old.id, name: name, recipe: recipe, pressedAt: old.pressedAt };
+        pressing.pressings[index] = record;
+      } else {
+        record = { id: newPressingId(pressing.pressings), name: name, recipe: recipe, pressedAt: new Date().toISOString() };
+        pressing.pressings.push(record);
+        pressing.draft = null;
+      }
+      return true;
+    });
+    if (!done) {
+      draft = was.draft;
+      editing = was.editing;
+      selected = was.selected;
+      renderAll();
+      refuse(wallet.balance() < PRESS_PRICE ? 'Not enough coins' : 'Those parts aren’t on your shelf any more');
+      return;
+    }
+    wallet.countDown();
+    if (!was.editing) {
+      heldCount += 1;
+    }
+    renderAll();
+    status((was.editing ? 'Pressed again: ' : 'Pressed: ') + name);
+    playPress({
+      record: record,
+      updated: !!was.editing,
+      // What melts into the puck: the parts taken - and the pressed record itself, pressed again.
+      melt: Object.keys(take).reduce(function (list, id) {
+        for (var i = 0; i < take[id]; i += 1) {
+          list.push(id);
+        }
+        return list;
+      }, []),
+      old: oldRecipe,
+    });
+  }
+
+  /* ------------------------------------------------------ press dialog */
+
+  // The press's steps, in ms (the plan's 4.5 s, with the result coming in).
+  var PRESS_MS = { puck: 600, stamp: 800, pressure: 800, trim: 1000, cool: 700 };
+  // How long the plate takes to fall onto the puck, within the stamp.
+  var DROP_MS = 240;
+
+  /** A ragged ring of excess vinyl round the record's edge (the flash), as a path in -60..60. */
+  function flashPath() {
+    var points = [];
+    var count = 44;
+    for (var i = 0; i < count; i += 1) {
+      var angle = i / count * Math.PI * 2;
+      var r = 51 + Math.random() * 3.5 + (i % 3 === 0 ? Math.random() * 2 : 0);
+      points.push((Math.sin(angle) * r).toFixed(2) + ' ' + (-Math.cos(angle) * r).toFixed(2));
+    }
+    // The outline, then the record's edge cut out of it.
+    return 'M' + points.join(' L') + ' Z M0 -49.6 A49.6 49.6 0 1 0 0 49.6 A49.6 49.6 0 1 0 0 -49.6 Z';
+  }
+
+  function animate(node, frames, options) {
+    var animation = node.animate(frames, Object.assign({ fill: 'forwards' }, options));
+    return animation.finished.catch(function () {});
+  }
+
+  /** The press dialog back to its start: plate up, nothing hot, no result. */
+  function resetPressStage() {
+    [els.pressPlate, els.pressPuck, els.pressDisc, els.pressHeat, els.pressSheen, els.pressFlash, els.pressBlade,
+      els.pressGlow, els.pressNeedle, els.pressDialog].forEach(function (node) {
+      node.getAnimations().forEach(function (animation) {
+        animation.cancel();
+      });
+    });
+    els.pressMelt.replaceChildren();
+    els.pressSteamLeft.replaceChildren();
+    els.pressSteamRight.replaceChildren();
+    els.pressStage.classList.remove('press-stage--done', 'press-stage--still');
+    els.pressResult.hidden = true;
+  }
+
+  /** Steam hissing out at both sides of the plate. */
+  function steam() {
+    [[els.pressSteamLeft, -1], [els.pressSteamRight, 1]].forEach(function (jet) {
+      for (var i = 0; i < 5; i += 1) {
+        var puff = el('span', 'press-machine__puff');
+        jet[0].appendChild(puff);
+        var reach = 60 + Math.random() * 50;
+        var rise = -10 - Math.random() * 30;
+        animate(puff, [
+          { transform: 'translate(0, 0) scale(0.3)', opacity: 0.95 },
+          { transform: 'translate(' + (jet[1] * reach).toFixed(0) + 'px, ' + rise.toFixed(0) + 'px) scale(' + (1.4 + Math.random()).toFixed(2) + ')', opacity: 0 },
+        ], { duration: 650 + Math.random() * 250, delay: i * 70, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }).then(puff.remove.bind(puff));
+      }
+    });
+  }
+
+  /** The press, step by step (see the plan's Press animation), with its sounds. */
+  function animatePress(info) {
+    var size = els.pressDisc.getBoundingClientRect().width || 200;
+    var steps = Promise.resolve();
+    function then(fn) {
+      steps = steps.then(fn);
+    }
+
+    // 1. The puck: the parts slide in to the middle and melt into a glowing puck.
+    then(function () {
+      sound('puck', PRESS_MS.puck / 1000);
+      els.pressDisc.style.opacity = '0';
+      if (info.old) {
+        // The record pressed again melts down along with the new parts.
+        var old = el('div', 'press-machine__old');
+        var oldRecord = vinyl.renderCustom(info.old, { label: 'blank' });
+        vinyl.setPlaying(oldRecord, false);
+        old.appendChild(oldRecord);
+        els.pressMelt.appendChild(old);
+        animate(old, [
+          { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, filter: 'brightness(1)' },
+          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0, filter: 'brightness(1.8)' },
+        ], { duration: PRESS_MS.puck, easing: 'ease-in' });
+      }
+      var shown = info.melt.slice(0, 19);
+      shown.forEach(function (id, index) {
+        var bit = el('div', 'press-machine__part' + (parts.isShard(id) ? ' press-machine__part--shard' : ''));
+        var preview = vinyl.renderPart(id);
+        vinyl.setPlaying(preview, false);
+        bit.appendChild(preview);
+        els.pressMelt.appendChild(bit);
+        var angle = (index / shown.length) * Math.PI * 2 + 0.4;
+        var reach = size * (0.62 + (index % 2) * 0.12);
+        var x = Math.sin(angle) * reach;
+        var y = -Math.cos(angle) * reach;
+        animate(bit, [
+          { transform: 'translate(calc(-50% + ' + x.toFixed(0) + 'px), calc(-50% + ' + y.toFixed(0) + 'px)) scale(1)', opacity: 0 },
+          { transform: 'translate(calc(-50% + ' + (x * 0.8).toFixed(0) + 'px), calc(-50% + ' + (y * 0.8).toFixed(0) + 'px)) scale(0.95)', opacity: 1, offset: 0.25 },
+          { transform: 'translate(-50%, -50%) scale(0.25)', opacity: 0, filter: 'sepia(1) saturate(4) hue-rotate(-20deg) brightness(1.4)' },
+        ], { duration: PRESS_MS.puck - 60, delay: Math.min(60, index * 6), easing: 'cubic-bezier(0.55, 0, 0.75, 0.4)' });
+      });
+      animate(els.pressPuck, [
+        { transform: 'translate(-50%, -50%) scale(0.1)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) scale(0.5)', opacity: 1, offset: 0.4 },
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      ], { duration: PRESS_MS.puck, easing: 'ease-out' });
+      return wait(PRESS_MS.puck);
+    });
+
+    // 2. The stamp: the steel plate drops and slams onto the puck - thud, shake, steam.
+    then(function () {
+      els.pressMelt.replaceChildren();
+      animate(els.pressPlate, [
+        { transform: 'translate(-50%, -50%) translateY(' + (-size * 1.6).toFixed(0) + 'px)' },
+        { transform: 'translate(-50%, -50%) translateY(0)' },
+      ], { duration: DROP_MS, easing: 'cubic-bezier(0.6, 0, 1, 0.6)' });
+      return wait(DROP_MS).then(function () {
+        sound('stamp');
+        animate(els.pressPuck, [
+          { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+          { transform: 'translate(-50%, -50%) scale(2.6, 2.4)', opacity: 0 },
+        ], { duration: 120, easing: 'ease-out' });
+        els.pressDisc.style.opacity = '1';
+        els.pressHeat.style.opacity = '0.92';
+        els.pressDialog.animate([
+          { translate: '0 0' }, { translate: '-3px 2px' }, { translate: '3px -2px' }, { translate: '-2px 1px' },
+          { translate: '2px 0' }, { translate: '0 0' },
+        ], { duration: 280, easing: 'linear' });
+        steam();
+        return wait(PRESS_MS.stamp - DROP_MS);
+      });
+    });
+
+    // 3. Pressure: the gauge sweeps up to the red; the glow under the plate pulses.
+    then(function () {
+      sound('pressure', PRESS_MS.pressure / 1000);
+      animate(els.pressNeedle, [
+        { transform: 'rotate(-120deg)' },
+        { transform: 'rotate(92deg)', offset: 0.85 },
+        { transform: 'rotate(106deg)' },
+      ], { duration: PRESS_MS.pressure, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' });
+      animate(els.pressGlow, [
+        { opacity: 0.35 }, { opacity: 1 }, { opacity: 0.5 }, { opacity: 1 }, { opacity: 0.6 }, { opacity: 1 },
+      ], { duration: PRESS_MS.pressure, easing: 'ease-in-out' });
+      return wait(PRESS_MS.pressure);
+    });
+
+    // 4. Lift and trim: the plate lifts off the hot record, the blade goes
+    // round once and the flash ring drops away.
+    then(function () {
+      sound('trim', PRESS_MS.trim / 1000);
+      els.pressFlashPath.setAttribute('d', flashPath());
+      els.pressFlash.style.opacity = '1';
+      animate(els.pressGlow, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
+      animate(els.pressNeedle, [{ transform: 'rotate(106deg)' }, { transform: 'rotate(-120deg)' }],
+        { duration: 700, easing: 'ease-in-out' });
+      animate(els.pressPlate, [
+        { transform: 'translate(-50%, -50%) translateY(0)' },
+        { transform: 'translate(-50%, -50%) translateY(' + (-size * 1.7).toFixed(0) + 'px)' },
+      ], { duration: 420, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' });
+      animate(els.pressBlade, [
+        { transform: 'translate(-50%, -50%) rotate(0deg)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) rotate(20deg)', opacity: 1, offset: 0.08 },
+        { transform: 'translate(-50%, -50%) rotate(340deg)', opacity: 1, offset: 0.92 },
+        { transform: 'translate(-50%, -50%) rotate(360deg)', opacity: 0 },
+      ], { duration: PRESS_MS.trim * 0.55, delay: PRESS_MS.trim * 0.3, easing: 'ease-in-out' });
+      animate(els.pressFlash, [
+        { transform: 'translate(-50%, -50%) translateY(0) rotate(0deg)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(' + (size * 1.3).toFixed(0) + 'px) rotate(24deg)', opacity: 0 },
+      ], { duration: 520, delay: PRESS_MS.trim * 0.85, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' });
+      return wait(PRESS_MS.trim);
+    });
+
+    // 5. Cool: the heat fades into the record's own colours, a ping, the sheen sweeps across.
+    then(function () {
+      sound('cool');
+      animate(els.pressHeat, [{ opacity: 0.92 }, { opacity: 0 }], { duration: PRESS_MS.cool * 0.75, easing: 'ease-out' });
+      animate(els.pressSheen, [
+        { transform: 'translateX(-110%)', opacity: 0 },
+        { transform: 'translateX(-40%)', opacity: 1, offset: 0.3 },
+        { transform: 'translateX(110%)', opacity: 0 },
+      ], { duration: 650, delay: 330, easing: 'ease-in-out' });
+      return wait(PRESS_MS.cool);
+    });
+    return steps.then(function () {
+      els.pressFlash.style.opacity = '0';
+    });
+  }
+
+  /**
+   * The press dialog for `info.record` (just stored): the animation - or,
+   * with reduced motion, straight to the result with only the final ping -
+   * then the record spinning slowly, its name and what's next.
+   */
+  function playPress(info) {
+    var record = info.record;
+    pressed = { id: record.id, name: record.name, recipe: record.recipe, updated: info.updated };
+    pressBusy = true;
+    renderPress();
+    resetPressStage();
+    els.pressClose.disabled = true;
+    var disc = vinyl.renderCustom(record.recipe);
+    disc.style.setProperty('--vinyl-spin', '5.4s');
+    vinyl.setPlaying(disc, false);
+    els.pressRecord.replaceChildren(disc);
+    var glow = vinyl.glowColorsAny({ custom: true, recipe: record.recipe });
+    els.pressDialog.style.setProperty('--record-glow', glow.glow);
+    els.pressDialog.style.setProperty('--record-accent', glow.accent);
+    els.pressEyebrow.textContent = info.updated ? 'Updated in your pressings' : 'Added to your pressings';
+    els.pressName.textContent = record.name;
+    els.pressMeta.textContent = plural(partCount(record.recipe), 'part', 'parts');
+    els.pressHeat.style.opacity = '0';
+    els.pressFlash.style.opacity = '0';
+    els.pressDialog.showModal();
+
+    var still = reducedMotion() || !document.body.animate;
+    var run;
+    if (still) {
+      // The mold cross-fades straight to the result, with only the ping.
+      els.pressStage.classList.add('press-stage--still');
+      els.pressDisc.style.opacity = '1';
+      sound('ping');
+      run = Promise.resolve();
+    } else {
+      run = animatePress(info);
+    }
+    run.then(function () {
+      pressBusy = false;
+      els.pressClose.disabled = false;
+      els.pressStage.classList.add('press-stage--done');
+      vinyl.setPlaying(disc, !reducedMotion());
+      els.pressResult.hidden = false;
+      els.pressOnto.focus();
+      renderPress();
+    });
+  }
+
+  /** Closes the press dialog (once it has played). */
+  function closePress() {
+    if (pressBusy || !els.pressDialog.open) {
+      return false;
+    }
+    vinyl.setPlaying(els.pressRecord, false);
+    els.pressDialog.close();
+    return true;
+  }
+
+  /**
+   * Keep for later (and the X, Escape): the dialog closes and the record
+   * flies to the Your pressings tab, whose count goes up as it lands.
+   */
+  function keepForLater() {
+    if (pressBusy || !pressed) {
+      return;
+    }
+    var from = els.pressRecord.getBoundingClientRect();
+    var recipe = pressed.recipe;
+    pressed = null;
+    closePress();
+    flyToTab(recipe, from).then(function () {
+      heldCount = 0;
+      renderPressings();
+      popTab();
+    });
+    focusAfterPress();
+  }
+
+  function focusAfterPress() {
+    (els.pressButton.disabled ? els.mold : els.pressButton).focus({ preventScroll: true });
+  }
+
+  /** The Your pressings tab hops as a record lands on it. */
+  function popTab() {
+    if (reducedMotion()) {
+      return;
+    }
+    els.tabPressings.classList.remove('panel-tabs__tab--pop');
+    void els.tabPressings.offsetWidth;
+    els.tabPressings.classList.add('panel-tabs__tab--pop');
+  }
+
+  function centreOf(rect) {
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
+  /**
+   * A pressed record (`recipe`) flying from `from` (a rect) to the Your
+   * pressings tab, along the coins' path, shrinking as it goes. Resolves
+   * as it lands (at once with reduced motion).
+   */
+  function flyToTab(recipe, from) {
+    if (reducedMotion() || !from || !from.width) {
+      return Promise.resolve();
+    }
+    var tab = els.tabPressings;
+    var box = tab.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      // On phones the panel is under the mold: brought into view first.
+      tab.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    var flyer = el('div', 'press-flyer');
+    flyer.setAttribute('aria-hidden', 'true');
+    flyer.style.width = from.width + 'px';
+    flyer.style.height = from.width + 'px';
+    var record = vinyl.renderCustom(recipe);
+    vinyl.setPlaying(record, false);
+    flyer.appendChild(record);
+    document.body.appendChild(flyer);
+    var start = centreOf(from);
+    var goal = centreOf(tab.getBoundingClientRect());
+    var path = wallet.flightPath(start, goal, 50);
+    var duration = 1000;
+    var end = 36 / from.width;
+    return new Promise(function (resolve) {
+      var begun = null;
+      function frame(now) {
+        begun = begun === null ? now : begun;
+        var t = Math.min(1, (now - begun) / duration);
+        var moved = centreOf(tab.getBoundingClientRect());
+        path.to.x = moved.x;
+        path.to.y = moved.y;
+        var at = wallet.flightAt(path, t);
+        var scale = at.burst ? 1 - (1 - 0.7) * at.progress : 0.7 - (0.7 - end) * at.progress;
+        flyer.style.transform = 'translate(' + (at.x - from.width / 2).toFixed(1) + 'px, ' + (at.y - from.width / 2).toFixed(1) + 'px) '
+          + 'scale(' + scale.toFixed(3) + ') rotate(' + (t * 540).toFixed(0) + 'deg)';
+        flyer.style.opacity = t > 0.94 ? String(Math.max(0, (1 - t) / 0.06)) : '1';
+        if (t < 1) {
+          window.requestAnimationFrame(frame);
+          return;
+        }
+        flyer.remove();
+        sound('land');
+        resolve();
+      }
+      window.requestAnimationFrame(frame);
+    });
+  }
+
+  /**
+   * STEP 6 HOOK - Press onto an album, from the press's result and from a
+   * Your pressings card, for the pressed record `id` (an entry of
+   * store.pressing.pressings). Step 6 replaces this body with the album
+   * picker (MusicHub.unbox.pickAlbum, with the "Your <name> is pressed for
+   * one of the albums ..." hint), the cover dropping onto the label, and the
+   * record moving from pressing.pressings into store.vinyls (custom: true,
+   * pressingId: id, its album) in one write. Until then it only shows the
+   * record in Your pressings, highlighted - nothing is assigned.
+   */
+  function pressOntoAlbum(id) {
+    showPanel('pressings');
+    renderPressings();
+    highlightCard(id);
+  }
+
+  /** Press onto an album from the press's result: the dialog closes first (no flight). */
+  function pressResultOnto() {
+    if (pressBusy || !pressed) {
+      return;
+    }
+    var id = pressed.id;
+    pressed = null;
+    closePress();
+    heldCount = 0;
+    pressOntoAlbum(id);
   }
 
   /* ------------------------------------------------------------- shelf */
@@ -1107,7 +1747,7 @@ window.MusicHub = window.MusicHub || {};
   /** The shelf as it stands: tabs, counts, tiles - or the trade-up's spares. */
   function renderShelf() {
     var pressing = wallet.pressing();
-    var use = inUse(draft.recipe);
+    var use = used(pressing);
     var byKind = shelfItems(pressing);
     var words = queryWords();
     var anyItems = Object.keys(pressing.parts).length > 0;
@@ -1439,7 +2079,7 @@ window.MusicHub = window.MusicHub || {};
       refuse('The five slots are full', tile);
       return;
     }
-    if (spareOf(id, pressing, inUse(draft.recipe)) - chosen(id) <= 0) {
+    if (spareOf(id, pressing, used(pressing)) - chosen(id) <= 0) {
       refuse('No spare ' + parts.item(id).name + ' left', tile);
       return;
     }
@@ -1469,7 +2109,7 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     var pressing = wallet.pressing();
-    var use = inUse(draft.recipe);
+    var use = used(pressing);
     var room = {};
     Object.keys(pressing.parts).forEach(function (id) {
       var item = parts.item(id);
@@ -1519,7 +2159,7 @@ window.MusicHub = window.MusicHub || {};
     trading = true;
     trade.slots = [];
     var done = wallet.updatePressing(function (pressing) {
-      var use = inUse(draft.recipe);
+      var use = used(pressing);
       var need = {};
       slots.forEach(function (id) {
         need[id] = (need[id] || 0) + 1;
@@ -1790,6 +2430,9 @@ window.MusicHub = window.MusicHub || {};
     var waiting = saveTimer;
     saveTimer = 0;
     var stored = isEmpty(draft.recipe) && !draft.name ? null : clone(draft);
+    if (renaming) {
+      finishRename(true);
+    }
     wallet.updatePressing(function (pressing) {
       var changed = false;
       Object.keys(shown).forEach(function (id) {
@@ -1801,11 +2444,13 @@ window.MusicHub = window.MusicHub || {};
           changed = true;
         }
       });
-      if (waiting || changed) {
+      if (waiting && !editing) {
         pressing.draft = stored;
         return true;
       }
-      return false;
+      // A pressed record in the mold isn't stored: what was added to it
+      // goes back to the shelf, the new-vinyl draft stays as it was.
+      return changed;
     });
   }
 
@@ -1825,11 +2470,407 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
-  /** Your pressings: its count on the tab, and (until records can be pressed) its empty state. */
+  /* ---------------------------------------------------- your pressings */
+
+  function formatDate(iso) {
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) {
+      return '';
+    }
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  /** The pressed records, newest first. */
+  function pressedRecords(pressing) {
+    return pressing.pressings.slice().sort(function (a, b) {
+      return String(b.pressedAt || '').localeCompare(String(a.pressedAt || ''));
+    });
+  }
+
+  function findPressing(id, pressing) {
+    return (pressing || wallet.pressing()).pressings.filter(function (record) {
+      return record.id === id;
+    })[0] || null;
+  }
+
+  /** A card's record starts spinning (hovered, focused, or crossing the screen's middle on touch). */
+  function playCard(card) {
+    card.node.classList.add('pressing-card--playing');
+    vinyl.setPlaying(card.record, true);
+  }
+
+  function stopCard(card) {
+    card.node.classList.remove('pressing-card--playing');
+    vinyl.setPlaying(card.record, false);
+  }
+
+  /*
+   * Touch screens' stand-in for hovering, as on the Collection: the card
+   * crossing the middle of the screen spins its record.
+   */
+  function watchSpotlight(node) {
+    if (!NO_HOVER || reducedMotion() || !window.IntersectionObserver) {
+      return;
+    }
+    if (!spotlight) {
+      spotlight = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          var card = cards[entry.target.dataset.id];
+          if (card) {
+            (entry.isIntersecting ? playCard : stopCard)(card);
+          }
+        });
+      }, { rootMargin: '-48% 0px -48% 0px' });
+    }
+    spotlight.observe(node);
+  }
+
+  /**
+   * A card in Your pressings: the record with its Test Pressing label, its
+   * pattern behind the text, the name, "Pressed <date> · 7 parts", and
+   * Press onto album and Rename. Anywhere else on it loads the record into
+   * the mold.
+   */
+  function buildCard(record) {
+    var node = el('article', 'pressing-card');
+    node.dataset.id = record.id;
+    var stage = el('div', 'pressing-card__record vinyl-stage');
+    stage.setAttribute('aria-hidden', 'true');
+    var disc = vinyl.renderCustom(record.recipe);
+    vinyl.setPlaying(disc, false);
+    stage.appendChild(disc);
+    node.appendChild(stage);
+
+    var body = el('div', 'pressing-card__body');
+    body.appendChild(vinyl.backdropCustom(record.recipe));
+    var title = el('h3', 'pressing-card__title');
+    var open = el('button', 'pressing-card__open');
+    open.type = 'button';
+    title.appendChild(open);
+    body.appendChild(title);
+    var field = el('input', 'text-input pressing-card__rename');
+    field.type = 'text';
+    field.maxLength = NAME_MAX;
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    field.hidden = true;
+    body.appendChild(field);
+    var meta = el('p', 'pressing-card__meta');
+    body.appendChild(meta);
+    var actions = el('div', 'pressing-card__actions');
+    var onto = el('button', 'button button--primary pressing-card__onto', 'Press onto album');
+    onto.type = 'button';
+    onto.dataset.action = 'onto';
+    var rename = el('button', 'button button--ghost pressing-card__rename-button', 'Rename');
+    rename.type = 'button';
+    rename.dataset.action = 'rename';
+    actions.appendChild(onto);
+    actions.appendChild(rename);
+    body.appendChild(actions);
+    node.appendChild(body);
+
+    var colors = vinyl.glowColorsAny({ custom: true, recipe: record.recipe });
+    node.style.setProperty('--record-glow', colors.glow);
+    node.style.setProperty('--record-accent', colors.accent);
+
+    var card = {
+      node: node, record: disc, open: open, field: field, meta: meta, onto: onto, rename: rename,
+      sig: JSON.stringify([record.recipe, record.pressedAt]),
+    };
+    if (!NO_HOVER) {
+      node.addEventListener('pointerenter', function (event) {
+        if (event.pointerType !== 'touch') {
+          playCard(card);
+        }
+      });
+      node.addEventListener('pointerleave', function () {
+        stopCard(card);
+      });
+      node.addEventListener('focusin', function () {
+        playCard(card);
+      });
+      node.addEventListener('focusout', function (event) {
+        if (!node.contains(event.relatedTarget)) {
+          stopCard(card);
+        }
+      });
+    }
+    watchSpotlight(node);
+    if (offscreen) {
+      offscreen.observe(node);
+    }
+    return card;
+  }
+
+  /** A card's text brought up to date (its name can change without the card being rebuilt). */
+  function paintCard(card, record) {
+    card.name = record.name;
+    if (renaming !== record.id) {
+      card.open.textContent = record.name;
+    }
+    card.open.setAttribute('aria-label', 'Add parts to ' + record.name);
+    card.meta.textContent = 'Pressed ' + formatDate(record.pressedAt) + ' · ' + plural(partCount(record.recipe), 'part', 'parts');
+    card.onto.setAttribute('aria-label', 'Press ' + record.name + ' onto an album');
+    card.rename.setAttribute('aria-label', 'Rename ' + record.name);
+    var current = !!(editing && editing.id === record.id);
+    card.node.classList.toggle('pressing-card--editing', current);
+    card.open.setAttribute('aria-current', current ? 'true' : 'false');
+  }
+
+  /**
+   * Your pressings: a card per record, newest first (kept and only
+   * repainted while the record doesn't change), the count on the tab -
+   * held back while a new record is still on its way to it - and the line
+   * to the custom vinyls already in the Collection.
+   */
   function renderPressings() {
-    var count = wallet.pressing().pressings.length;
-    els.pressingsCount.textContent = count ? ' · ' + format(count) : '';
-    els.pressingsEmpty.hidden = count > 0;
+    var pressing = wallet.pressing();
+    var records = pressedRecords(pressing);
+    var shown = Math.max(0, records.length - heldCount);
+    els.pressingsCount.textContent = shown ? ' · ' + format(shown) : '';
+    els.pressingsEmpty.hidden = records.length > 0;
+    var keep = {};
+    var nodes = records.map(function (record) {
+      var card = cards[record.id];
+      var sig = JSON.stringify([record.recipe, record.pressedAt]);
+      if (card && card.sig !== sig) {
+        dropCard(record.id);
+        card = null;
+      }
+      if (!card) {
+        card = buildCard(record);
+        cards[record.id] = card;
+      }
+      paintCard(card, record);
+      keep[record.id] = true;
+      return card.node;
+    });
+    Object.keys(cards).forEach(function (id) {
+      if (!keep[id]) {
+        dropCard(id);
+      }
+    });
+    var current = Array.prototype.slice.call(els.pressingsList.children);
+    var same = current.length === nodes.length && current.every(function (node, index) {
+      return node === nodes[index];
+    });
+    if (!same) {
+      els.pressingsList.replaceChildren.apply(els.pressingsList, nodes);
+    }
+    var custom = wallet.vinyls().filter(function (entry) {
+      return entry.custom === true;
+    }).length;
+    els.pressingsCollection.hidden = !custom;
+    els.pressingsCollectionLink.textContent = plural(custom, 'custom vinyl', 'custom vinyls') + ' in your collection';
+  }
+
+  function dropCard(id) {
+    var card = cards[id];
+    if (!card) {
+      return;
+    }
+    if (spotlight) {
+      spotlight.unobserve(card.node);
+    }
+    if (offscreen) {
+      offscreen.unobserve(card.node);
+    }
+    if (renaming === id) {
+      renaming = null;
+    }
+    card.node.remove();
+    delete cards[id];
+  }
+
+  /** The card of `id` lights up briefly and comes into view. */
+  function highlightCard(id) {
+    var card = cards[id];
+    if (!card) {
+      return;
+    }
+    card.node.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    card.node.classList.remove('pressing-card--highlight');
+    void card.node.offsetWidth;
+    card.node.classList.add('pressing-card--highlight');
+    card.onto.focus({ preventScroll: true });
+  }
+
+  /* -------------------------------------------------------------- rename */
+
+  /** Rename: the name becomes a field on the card; Enter saves, Escape leaves it. */
+  function startRename(id) {
+    var card = cards[id];
+    if (!card || pressBusy) {
+      return;
+    }
+    if (renaming && renaming !== id) {
+      finishRename(true);
+    }
+    renaming = id;
+    card.node.classList.add('pressing-card--renaming');
+    card.field.value = card.name;
+    card.field.setAttribute('aria-label', 'New name for ' + card.name);
+    card.field.hidden = false;
+    card.open.parentNode.hidden = true;
+    card.rename.textContent = 'Save';
+    card.field.focus();
+    card.field.select();
+  }
+
+  /** Saves the typed name (`save`) - an empty one changes nothing - and turns the field back into the name. */
+  function finishRename(save, focusAfter) {
+    var id = renaming;
+    var card = id && cards[id];
+    if (!card) {
+      renaming = null;
+      return;
+    }
+    renaming = null;
+    var name = card.field.value.trim().slice(0, NAME_MAX);
+    card.node.classList.remove('pressing-card--renaming');
+    card.field.hidden = true;
+    card.open.parentNode.hidden = false;
+    card.rename.textContent = 'Rename';
+    if (save && name && name !== card.name) {
+      var done = wallet.updatePressing(function (pressing) {
+        var record = findPressing(id, pressing);
+        if (!record) {
+          return false;
+        }
+        record.name = name;
+        return true;
+      });
+      if (done) {
+        if (editing && editing.id === id) {
+          editing.name = name;
+          renderHeading();
+          renderName();
+        }
+        status('Renamed to ' + name);
+      }
+    }
+    renderPressings();
+    if (focusAfter && card.node.isConnected) {
+      card.rename.focus();
+    }
+  }
+
+  /* --------------------------------------------- adding to a pressed one */
+
+  /**
+   * Loads the pressed record `id` into the mold to add parts to: all of it
+   * locked, the heading "Editing <name>". The new-vinyl draft stays stored
+   * as it is (a pending save of it is made first).
+   */
+  function loadRecord(id) {
+    if (pressBusy || trading) {
+      return;
+    }
+    var record = findPressing(id);
+    if (!record) {
+      return;
+    }
+    if (trade) {
+      closeTrade();
+    }
+    if (!(editing && editing.id === id)) {
+      if (!editing && saveTimer) {
+        saveDraft();
+      }
+      editing = { id: id, name: record.name };
+      draft = { name: null, recipe: lockedRecipe(record.recipe) };
+      selected = null;
+      renderAll();
+      status('Editing ' + record.name + ': add parts from the shelf, then Press again');
+    }
+    showMold();
+  }
+
+  /** New vinyl: back from a pressed record to the stored draft - the parts added to the record back on the shelf. */
+  function exitEditing() {
+    if (!editing || pressBusy) {
+      return;
+    }
+    var pressing = wallet.pressing();
+    editing = null;
+    draft = cleanDraft(pressing.draft, pressing.parts);
+    selected = null;
+    renderAll();
+    status('Back to the new vinyl');
+    els.moldTitle.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+
+  /** The mold scrolled into view (on phones it's above the panel). */
+  function showMold() {
+    var rect = els.mold.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.6) {
+      els.moldTitle.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+  }
+
+  /**
+   * The loaded pressed record after a change elsewhere: gone (pressed onto
+   * an album, all data cleared) - back to the new vinyl; otherwise its added
+   * parts kept within what the shelf still holds beside the stored draft.
+   * True when the mold changed.
+   */
+  function cleanEditing(pressing) {
+    var record = findPressing(editing.id, pressing);
+    if (!record) {
+      editing = null;
+      draft = cleanDraft(pressing.draft, pressing.parts);
+      selected = null;
+      return true;
+    }
+    editing.name = record.name;
+    var home = homeUse(pressing);
+    var use = {};
+    var changed = false;
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      draft.recipe[slot] = draft.recipe[slot].filter(function (entry) {
+        if (entry.locked) {
+          return true;
+        }
+        use[entry.part] = (use[entry.part] || 0) + 1;
+        if (use[entry.part] <= (pressing.parts[entry.part] || 0) - (home[entry.part] || 0)) {
+          return true;
+        }
+        changed = true;
+        return false;
+      });
+    });
+    if (changed) {
+      selected = null;
+    }
+    return changed;
+  }
+
+  function onPressingsClick(event) {
+    var node = event.target.closest('.pressing-card');
+    if (!node) {
+      return;
+    }
+    var id = node.dataset.id;
+    var button = event.target.closest('button');
+    if (button && button.dataset.action === 'onto') {
+      if (renaming) {
+        finishRename(true);
+      }
+      pressOntoAlbum(id);
+      return;
+    }
+    if (button && button.dataset.action === 'rename') {
+      if (renaming === id) {
+        finishRename(true, true);
+      } else {
+        startRename(id);
+      }
+      return;
+    }
+    if (event.target.closest('.pressing-card__rename') || renaming === id) {
+      return;
+    }
+    loadRecord(id);
   }
 
   /* ------------------------------------------------------------ render */
@@ -1848,21 +2889,30 @@ window.MusicHub = window.MusicHub || {};
   function onWalletChange() {
     var pressing = wallet.pressing();
     takeFresh(pressing);
-    var before = JSON.stringify(draft.recipe);
-    var cleaned = cleanDraft(draft, pressing.parts);
-    if (JSON.stringify(cleaned.recipe) !== before) {
-      // Copies taken away elsewhere (a trade in another tab): the mold lets go of them.
-      draft.recipe = cleaned.recipe;
-      selected = null;
-      renderMold();
-      renderRecipe();
+    if (editing) {
+      if (cleanEditing(pressing)) {
+        renderMold();
+        renderRecipe();
+      }
+      renderHeading();
       renderName();
+    } else {
+      var before = JSON.stringify(draft.recipe);
+      var cleaned = cleanDraft(draft, pressing.parts);
+      if (JSON.stringify(cleaned.recipe) !== before) {
+        // Copies taken away elsewhere (a trade in another tab): the mold lets go of them.
+        draft.recipe = cleaned.recipe;
+        selected = null;
+        renderMold();
+        renderRecipe();
+        renderName();
+      }
     }
     renderPress();
     renderShelf();
     renderPressings();
     if (trade && !trading) {
-      var use = inUse(draft.recipe);
+      var use = used(pressing);
       var fits = {};
       trade.slots = trade.slots.filter(function (id) {
         fits[id] = (fits[id] || 0) + 1;
@@ -1918,6 +2968,51 @@ window.MusicHub = window.MusicHub || {};
       }
     });
     els.pressButton.addEventListener('click', press);
+    els.moldNew.addEventListener('click', exitEditing);
+
+    // The press dialog: Escape, the X and a click outside do nothing while
+    // it plays; afterwards they keep the record for later.
+    els.pressDialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      keepForLater();
+    });
+    els.pressKeep.addEventListener('click', keepForLater);
+    // Closed some other way (a browser's own Escape handling): kept for
+    // later all the same, the count no longer held back.
+    els.pressDialog.addEventListener('close', function () {
+      if (pressed) {
+        pressed = null;
+        heldCount = 0;
+        renderPressings();
+      }
+    });
+    els.pressOnto.addEventListener('click', pressResultOnto);
+
+    els.pressingsList.addEventListener('click', onPressingsClick);
+    els.pressingsList.addEventListener('keydown', function (event) {
+      if (!event.target.classList.contains('pressing-card__rename')) {
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finishRename(true, true);
+      } else if (event.key === 'Escape') {
+        // Only the rename is left, not the trade-up or a dialog.
+        event.preventDefault();
+        event.stopPropagation();
+        finishRename(false, true);
+      }
+    });
+    els.pressingsList.addEventListener('focusout', function (event) {
+      if (renaming && event.target.classList.contains('pressing-card__rename')) {
+        var card = cards[renaming];
+        // Clicking the card's own Save button saves through its click.
+        if (card && event.relatedTarget === card.rename) {
+          return;
+        }
+        finishRename(true);
+      }
+    });
 
     [els.tabShelf, els.tabPressings].forEach(function (tab) {
       tab.addEventListener('click', function () {
@@ -2022,6 +3117,16 @@ window.MusicHub = window.MusicHub || {};
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
       ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
+      ['moldTitle', 'mold-title'], ['moldNew', 'mold-new'], ['pressLabel', 'press-label'],
+      ['pressingsList', 'pressings-list'], ['pressingsCollection', 'pressings-collection'],
+      ['pressingsCollectionLink', 'pressings-collection-link'],
+      ['pressDialog', 'press-dialog'], ['pressClose', 'press-close'], ['pressStage', 'press-stage'],
+      ['pressMelt', 'press-melt'], ['pressDisc', 'press-disc'], ['pressRecord', 'press-record'], ['pressHeat', 'press-heat'],
+      ['pressSheen', 'press-sheen'], ['pressFlash', 'press-flash'], ['pressFlashPath', 'press-flash-path'],
+      ['pressPuck', 'press-puck'], ['pressBlade', 'press-blade'], ['pressGlow', 'press-glow'], ['pressPlate', 'press-plate'],
+      ['pressSteamLeft', 'press-steam-left'], ['pressSteamRight', 'press-steam-right'], ['pressNeedle', 'press-needle'],
+      ['pressResult', 'press-result'], ['pressEyebrow', 'press-eyebrow'], ['pressName', 'press-name'],
+      ['pressMeta', 'press-meta'], ['pressKeep', 'press-keep'], ['pressOnto', 'press-onto'],
     ].forEach(function (pair) {
       els[pair[0]] = document.getElementById(pair[1]);
     });
@@ -2044,12 +3149,14 @@ window.MusicHub = window.MusicHub || {};
     category = first ? first.kind : 'base';
 
     watchPreviews();
+    // Your pressings' records hold their animations while scrolled away.
+    offscreen = vinyl.pauseOffscreen([]);
     bind();
     showPanel('shelf');
     renderAll();
   });
 
-  // For step 5 (pressing) to build on.
+  // For step 6 (pressing onto an album) to build on.
   MusicHub.pressing = {
     PRESS_PRICE: PRESS_PRICE,
     draft: function () {
@@ -2058,5 +3165,15 @@ window.MusicHub = window.MusicHub || {};
     render: function () {
       renderAll();
     },
+    // STEP 6 HOOK (see pressOntoAlbum).
+    pressOntoAlbum: function (id) {
+      pressOntoAlbum(id);
+    },
+    // The pressed record loaded into the mold ({ id, name }), or null.
+    editing: function () {
+      return editing ? { id: editing.id, name: editing.name } : null;
+    },
+    // A pressed record flying from `from` (a DOMRect) to the Your pressings tab.
+    flyToTab: flyToTab,
   };
 })(window.MusicHub);

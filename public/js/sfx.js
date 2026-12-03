@@ -3,7 +3,7 @@
  * like the coins: a tone that sweeps and dies away, a burst of filtered
  * noise, a chord of little bells. Shared by the Store, the unboxing and the
  * Daily Spin - the Pressing items' own sound (item) and the Pressing
- * page's mold and trade-up (pressing).
+ * page's mold, trade-up and record press (pressing).
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -148,9 +148,10 @@ window.MusicHub = window.MusicHub || {};
 
   /*
    * The Pressing page's own sounds (pressing.js): the mold's - a part
-   * seating, a drop refused, the tick of turning, Remix's rattle - and the
-   * trade-up's steps. Each gets its context from the wallet, so Sound
-   * effects off plays nothing; each that fails is only logged.
+   * seating, a drop refused, the tick of turning, Remix's rattle - the
+   * trade-up's steps and the record press's. Each gets its context from
+   * the wallet, so Sound effects off plays nothing; each that fails is
+   * only logged.
    */
   function run(name, fn) {
     var ctx = wallet.audioContext();
@@ -185,6 +186,52 @@ window.MusicHub = window.MusicHub || {};
     last.connect(gain).connect(wallet.audioOutput());
     osc.start(at);
     osc.stop(at + length + 0.02);
+  }
+
+  /**
+   * Noise like noise(), panned: `pan` -1 (left) to 1 (right), or an array
+   * of positions it sweeps through over its length.
+   */
+  function pannedNoise(ctx, at, length, type, frequency, q, peak, attack, pan, sweepTo) {
+    var buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * length)), ctx.sampleRate);
+    var data = buffer.getChannelData(0);
+    for (var i = 0; i < data.length; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    var source = ctx.createBufferSource();
+    source.buffer = buffer;
+    var filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.setValueAtTime(frequency, at);
+    if (sweepTo) {
+      filter.frequency.exponentialRampToValueAtTime(sweepTo, at + length);
+    }
+    filter.Q.value = q;
+    var gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), at + (attack || 0.003));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    var last = source.connect(filter).connect(gain);
+    // Without a panner (older browsers) it plays in the middle.
+    if (ctx.createStereoPanner) {
+      var panner = ctx.createStereoPanner();
+      if (Array.isArray(pan)) {
+        panner.pan.setValueCurveAtTime(new Float32Array(pan), at, length);
+      } else {
+        panner.pan.value = pan || 0;
+      }
+      last = last.connect(panner);
+    }
+    last.connect(wallet.audioOutput());
+    source.start(at);
+    source.stop(at + length + 0.01);
+  }
+
+  /** The bright ping of a pressed record cooling into its colours. */
+  function pressPing(ctx, at) {
+    tone(ctx, at, 1975, 1975, 0.09, 1.3);
+    tone(ctx, at, 2963, 2963, 0.035, 0.8);
+    tone(ctx, at, 5925, 5925, 0.012, 0.35);
   }
 
   var pressing = {
@@ -309,6 +356,124 @@ window.MusicHub = window.MusicHub || {};
         tone(ctx, at, 1200, 140, 0.22, 0.09, 'sine');
         noise(ctx, at, 0.05, 'highpass', 1800, 0.7, 0.2, 0.001);
         landingChime(ctx, at + 0.07, !!shard);
+      });
+    },
+
+    /*
+     * The record press (pressing.js), one sound per step of its animation,
+     * each played as its step starts.
+     */
+
+    /** The puck, `length` s: a low hum rising in pitch, with a soft sizzle as the parts melt in. */
+    puck: function (length) {
+      run('puck', function (ctx, at) {
+        var span = Math.max(0.3, length || 0.6);
+        glide(ctx, at, 55, 130, span + 0.15, 0.14, 'sawtooth', [220, 900]);
+        glide(ctx, at, 110, 260, span + 0.15, 0.05, 'sine');
+        noise(ctx, at, span + 0.1, 'highpass', 3800, 0.7, 0.035, span * 0.7);
+        for (var i = 0; i < 14; i += 1) {
+          noise(ctx, at + Math.random() * span, 0.006 + Math.random() * 0.01, 'highpass', 2600 + Math.random() * 3000,
+            0.8, 0.02 + Math.random() * 0.04, 0.001);
+        }
+      });
+    },
+    /** The stamp: a deep thud with a short low boom, then steam hissing out left and right with the jets. */
+    stamp: function () {
+      run('stamp', function (ctx, at) {
+        tone(ctx, at, 95, 32, 0.55, 0.45);
+        tone(ctx, at, 190, 60, 0.18, 0.12, 'triangle');
+        noise(ctx, at, 0.07, 'lowpass', 1200, 0.7, 0.32, 0.001);
+        noise(ctx, at, 0.6, 'lowpass', 160, 0.9, 0.3, 0.01, 60);
+        // The two jets, each on its own side.
+        pannedNoise(ctx, at + 0.06, 0.75, 'bandpass', 3400, 0.7, 0.1, 0.03, -0.85, 5200);
+        pannedNoise(ctx, at + 0.09, 0.72, 'bandpass', 3000, 0.7, 0.1, 0.03, 0.85, 5000);
+      });
+    },
+    /** Pressure, `length` s: a tightening metal creak, the gauge ticking faster as its needle climbs. */
+    pressure: function (length) {
+      run('pressure', function (ctx, at) {
+        var span = Math.max(0.3, length || 0.8);
+        // The creak: a rough low tone through a narrow band, rising and tightening.
+        var osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(48, at);
+        osc.frequency.exponentialRampToValueAtTime(88, at + span);
+        var band = ctx.createBiquadFilter();
+        band.type = 'bandpass';
+        band.Q.value = 9;
+        band.frequency.setValueAtTime(520, at);
+        band.frequency.exponentialRampToValueAtTime(1100, at + span);
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.09, at + span * 0.3);
+        gain.gain.setValueAtTime(0.09, at + span * 0.8);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + span);
+        osc.connect(band).connect(gain).connect(wallet.audioOutput());
+        osc.start(at);
+        osc.stop(at + span + 0.02);
+        // The gauge's ticks, closer and closer together.
+        var when = 0;
+        var gap = 0.16;
+        while (when < span - 0.02) {
+          tone(ctx, at + when, 2300, 1900, 0.05, 0.022, 'square');
+          when += gap;
+          gap = Math.max(0.035, gap * 0.8);
+        }
+      });
+    },
+    /**
+     * Lift and trim, `length` s: a hydraulic hiss as the plate lifts, the
+     * blade's whirr sweeping once round (panned with it), a light clatter
+     * as the flash ring drops.
+     */
+    trim: function (length) {
+      run('trim', function (ctx, at) {
+        var span = Math.max(0.5, length || 1);
+        noise(ctx, at, 0.45, 'bandpass', 1500, 0.8, 0.12, 0.02, 500);
+        tone(ctx, at, 70, 110, 0.08, 0.35, 'sine');
+        // The blade going once round: left, behind, right and back.
+        var whirrAt = at + span * 0.3;
+        var whirr = span * 0.55;
+        var round = [];
+        for (var i = 0; i <= 16; i += 1) {
+          round.push(Math.sin(i / 16 * Math.PI * 2) * 0.8);
+        }
+        pannedNoise(ctx, whirrAt, whirr, 'bandpass', 2400, 5, 0.12, whirr * 0.25, round, 3400);
+        glide(ctx, whirrAt, 300, 420, whirr, 0.025, 'sawtooth', [900, 1600]);
+        // The ring dropping off: a few light knocks, settling.
+        var dropAt = at + span * 0.85;
+        for (var j = 0; j < 6; j += 1) {
+          var when = dropAt + j * 0.05 + Math.random() * 0.03;
+          noise(ctx, when, 0.025, 'bandpass', 1800 + Math.random() * 1600, 3, 0.09 * (1 - j / 7), 0.001);
+          tone(ctx, when, 600 + Math.random() * 300, 380, 0.03 * (1 - j / 7), 0.04, 'triangle');
+        }
+      });
+    },
+    /** Cool: a fading water sizzle, a bright ping as the colours come back, a soft shimmer with the sheen. */
+    cool: function () {
+      run('cool', function (ctx, at) {
+        noise(ctx, at, 0.7, 'highpass', 4200, 0.7, 0.07, 0.01);
+        for (var i = 0; i < 10; i += 1) {
+          noise(ctx, at + Math.random() * 0.45, 0.008, 'highpass', 3000 + Math.random() * 3000, 0.8, 0.025, 0.001);
+        }
+        pressPing(ctx, at + 0.35);
+        [2637, 3136, 3951, 4699].forEach(function (note, index) {
+          tone(ctx, at + 0.45 + index * 0.07, note, note, 0.014, 0.5);
+        });
+        noise(ctx, at + 0.45, 0.55, 'highpass', 7000, 0.7, 0.018, 0.15);
+      });
+    },
+    /** Only the press's final ping (with reduced motion, as the animation is skipped). */
+    ping: function () {
+      run('ping', function (ctx, at) {
+        pressPing(ctx, at);
+      });
+    },
+    /** A pressed record landing on the Your pressings tab: a soft, low pop. */
+    land: function () {
+      run('land', function (ctx, at) {
+        tone(ctx, at, 260, 120, 0.12, 0.09, 'sine');
+        noise(ctx, at, 0.02, 'bandpass', 1400, 2, 0.06, 0.001);
       });
     },
   };

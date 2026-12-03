@@ -1188,6 +1188,9 @@ window.MusicHub = window.MusicHub || {};
     pressing: pressing,
     updatePressing: updatePressing,
     loadPressing: loadPressing,
+    // After coins were taken in an updatePressing() write (pressing a
+    // record): the balance counts down, as buy() does.
+    countDown: animateCountDown,
     buySpin: buySpin,
     format: format,
     coinSvg: coinSvg,

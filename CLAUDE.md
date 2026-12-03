@@ -123,10 +123,14 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      items live in the `store` key's `pressing`, through
                      wallet.js's loadPressing / updatePressing),
                      sfx.js (synthesised sounds; item() = the item sound,
-                     pressing = the Pressing page's mold and trade-up),
+                     pressing = the Pressing page's mold, trade-up and
+                     record press),
                      pressing.js (the Pressing page: the mold, its
                      draft in store.pressing.draft, the parts shelf with
-                     its New labels, trading up),
+                     its New labels, trading up, the press and Your
+                     pressings in store.pressing.pressings - renaming,
+                     loading one into the mold to add parts, kept in
+                     memory only until Press again),
                      rating-dialog.js (the Edit rating modal: Albums'
                      history pen + the Collection's rating pill; only
                      Albums also asks owned on vinyl / CD - the entry's
