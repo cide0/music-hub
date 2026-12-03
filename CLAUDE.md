@@ -116,7 +116,13 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      wheel exclusives), vinyl-parts.js (the Pressing
                      parts catalog: 700 bases/patterns/effects + 3,000
                      shards, their ids and names, roll(); every page,
-                     after vinyl-catalog.js), sfx.js (synthesised sounds),
+                     after vinyl-catalog.js; and earning them: grant()
+                     with its `part:` keys in store.rewarded, the item
+                     flight to the navbar's Pressing tab and its badge,
+                     the one-off backfill for albums already rated - the
+                     items live in the `store` key's `pressing`, through
+                     wallet.js's loadPressing / updatePressing),
+                     sfx.js (synthesised sounds; item() = the item sound),
                      rating-dialog.js (the Edit rating modal: Albums'
                      history pen + the Collection's rating pill; only
                      Albums also asks owned on vinyl / CD - the entry's

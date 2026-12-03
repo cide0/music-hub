@@ -56,13 +56,15 @@ There is no database, so everything the app saves is stored in your browser. On 
   - With the record player switched off, you can also pick the record up off the platter and drag it anywhere: let go, and it lifts onto the top of the jukebox wheel, which then waits for you. Drag or swipe the wheel sideways to turn through your records (or use the arrow keys or the mouse wheel), tap a record further round to turn it to the top, and tap the record at the top to drop it onto the platter and start its album. Tapping anywhere else, or Escape, puts the record back. On phones and narrow windows, where the arrows would cover the record player, this is the way to change records.
   - Add the song that's currently playing to your playlists right from the record player.
   - Playlists can be set to rotate, so they only keep your newest songs.
-- **Settings:** Export and import your data, choose the Concerts page's cities, manage the Google login and Drive sync, set your Gallery folder, Spotify playlists and Discogs username, and turn the sound effects on or off.
+- **Pressing:** Build your own records out of parts. Every item you earn (see below) lands here; the page's mold and pressing are on their way.
+- **Settings:** Export and import your data, choose the Concerts page's cities, manage the Google login and Drive sync, set your Gallery folder, Spotify playlists and Discogs username, and turn the sound effects on or off (and, while an album plays on the record player, the coin and item sounds on their own).
 - **External tools:** The navbar also links to some other Spotify tools I like to use (including my own [Spotify Video Matcher](https://github.com/cide0/spotify-video-matcher)).
 
 ### Coins & Wheel of Fortune
 
 - Coins are earned by opening album cases, marking albums as listened, going to concerts, adding setlists to playlists and more.
-- The Wheel of Fortune in the navbar can be spun for free once a day and pays out coins, respins, Mystery Vinyls or one of forty exclusive vinyls that can't be found anywhere else.
+- The Wheel of Fortune in the navbar can be spun for free once a day and pays out coins, respins, a Pressing item, Mystery Vinyls or one of forty exclusive vinyls that can't be found anywhere else.
+- Pressing items (record bases, patterns, effects and rare broken shards of Mystery Vinyls) are earned by rating an album for the first time (albums you had already rated each paid one item once), going to a concert, putting a setlist on a playlist, every 10 minutes of listening on the Collection's record player, and on the Wheel of Fortune. Each one flies to the navbar's Pressing tab, whose badge counts the new ones until you open the page.
 - Animations and sound effects everywhere! :partying_face:
 
 ### Data & Sync

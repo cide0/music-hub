@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" class="is-logged-out">
+  <head>
+    <%- include('partials/head') %>
+  </head>
+  <body>
+    <%- include('partials/navbar') %>
+
+    <main class="page">
+      <!-- Shown once a valid Spotify login is present. -->
+      <section class="page__content pressing" data-auth-required>
+        <div class="section-header section-header--first">
+          <h2 class="section-title">Your parts</h2>
+        </div>
+        <!-- How many items are on the shelf (pressing.js). -->
+        <p class="pressing__summary" id="pressing-summary"></p>
+      </section>
+
+      <!-- Page-level gating: no Spotify login, no page content. -->
+      <section class="empty-state" data-auth-missing>
+        <p>Please log in to Spotify first</p>
+      </section>
+    </main>
+
+    <script src="/js/notice.js"></script>
+    <script src="/js/storage.js"></script>
+    <script src="/js/google.js"></script>
+    <script src="/js/sync.js"></script>
+    <script src="/js/navbar.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/followed-artists.js"></script>
+    <script src="/js/wallet.js"></script>
+    <script src="/js/vinyl.js"></script>
+    <script src="/js/vinyl-catalog.js"></script>
+    <script src="/js/vinyl-parts.js"></script>
+    <script src="/js/sfx.js"></script>
+    <script src="/js/unbox.js"></script>
+    <script src="/js/daily-wheel.js"></script>
+    <script src="/js/confirm-dialog.js"></script>
+    <script src="/js/pressing.js"></script>
+  </body>
+</html>

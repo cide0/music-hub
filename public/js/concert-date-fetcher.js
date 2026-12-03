@@ -1074,8 +1074,13 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /** Going to `concert`: its coins fly out of `card` - the first time only. */
+  /**
+   * Going to a concert pays ATTEND_COINS and one Pressing item, each once
+   * per concert: the coins fly out of the card first, the item after them.
+   */
   function rewardAttending(concert, card) {
-    MusicHub.wallet.earnOnce('concert:' + concert.id, ATTEND_COINS, { from: card });
+    var coins = MusicHub.wallet.earnOnce('concert:' + concert.id, ATTEND_COINS, { from: card });
+    MusicHub.vinylParts.grant('concert', 'part:concert:' + concert.id, { from: card, after: coins });
   }
 
   function markAttending(button, attending) {
@@ -1440,8 +1445,8 @@ window.MusicHub = window.MusicHub || {};
    * of them, and the other would vanish with the user's flags. So each
    * previous concert no card claimed hands its flags to a card of the same
    * day and city that shares a shop's id with it, else an artist - and the
-   * coins it already paid out count for that card too, so they're never
-   * paid twice. A partial run keeps the unclaimed card itself instead
+   * coins and the Pressing item it already paid out count for that card
+   * too, so they're never paid twice. A partial run keeps the unclaimed card itself instead
    * (mergeConcerts), so this is for a run that replaces the list only.
    */
   function absorbUnclaimed(concerts, previous, taken) {
@@ -1459,6 +1464,7 @@ window.MusicHub = window.MusicHub || {};
           concert.addedToCalendar = concert.addedToCalendar || !!before.addedToCalendar;
           concert.attending = concert.attending || !!before.attending;
           MusicHub.wallet.carryReward('concert:' + before.id, 'concert:' + concert.id);
+          MusicHub.wallet.carryReward('part:concert:' + before.id, 'part:concert:' + concert.id);
           return true;
         });
       });

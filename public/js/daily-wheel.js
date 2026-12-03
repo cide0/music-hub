@@ -3,7 +3,8 @@
  * wheel icon, free once a (local) day, plus any respins won on it - kept
  * for later, as many as the user likes. It pays out coins (flying out of
  * the wheel's middle up to the balance, the wheel staying open for the
- * next spin), a Mystery Vinyl (the Store's own unboxing, free) or one of
+ * next spin), a Pressing item (flying to the navbar's Pressing tab), a
+ * Mystery Vinyl (the Store's own unboxing, free) or one of
  * forty wheel exclusives, records nothing else in the app hands out
  * (vinyl-catalog.js).
  *
@@ -31,7 +32,8 @@ window.MusicHub = window.MusicHub || {};
   var PRIZES = [
     { id: 'coins-500', kind: 'coins', coins: 500, weight: 27.5, tier: 'common', fill: 'var(--color-purple-800)' },
     { id: 'coins-7500', kind: 'coins', coins: 7500, weight: 4, tier: 'jackpot', fill: 'var(--color-purple-500)' },
-    { id: 'coins-750', kind: 'coins', coins: 750, weight: 17.5, tier: 'common', fill: 'var(--color-purple-700)' },
+    // One random Pressing item (vinyl-parts.js) - a shard gets the "good" celebration.
+    { id: 'item', kind: 'item', weight: 17.5, tier: 'common', fill: 'var(--color-purple-700)', label: ['Pressing', 'Item'] },
     { id: 'respins', kind: 'respins', respins: 3, weight: 4, tier: 'rare', fill: 'var(--color-purple-300)', label: ['3 Respins'] },
     { id: 'mystery', kind: 'mystery', weight: 12.5, tier: 'good', fill: 'var(--color-purple-600)', label: ['Mystery', 'Vinyl'] },
     { id: 'coins-5000', kind: 'coins', coins: 5000, weight: 5, tier: 'epic', fill: 'var(--color-purple-400)' },
@@ -50,7 +52,6 @@ window.MusicHub = window.MusicHub || {};
   // longer each step up, the jackpot pouring on and on.
   var COIN_SHOWERS = [
     [0, 30, 900],
-    [750, 55, 1400],
     [2500, 90, 2200],
     [5000, 140, 3400],
     [7500, 220, 6500],
@@ -1026,9 +1027,20 @@ window.MusicHub = window.MusicHub || {};
   /** What was won, under the wheel. */
   function showResult(prize, record) {
     els.result.textContent = '';
-    els.result.className = 'wheel__result wheel__result--' + prize.tier + ' wheel__result--shown';
+    els.result.className = 'wheel__result wheel__result--' + tierOf(prize, record) + ' wheel__result--shown';
     var line = el('span', 'wheel__result-line');
-    if (record.coins) {
+    var won = prize.kind === 'item' ? MusicHub.vinylParts.item(record.item) : null;
+    if (won) {
+      // The item's preview and name - gold-glowing for a shard.
+      line.classList.add('wheel__result-item');
+      if (won.group === 'shard') {
+        line.classList.add('wheel__result-item--shard');
+      }
+      var preview = el('span', 'wheel__result-preview');
+      preview.appendChild(MusicHub.vinyl.renderPart(won.id));
+      line.appendChild(preview);
+      line.appendChild(el('span', 'wheel__result-name', won.name));
+    } else if (record.coins) {
       line.appendChild(wallet.coinSvg('coin'));
       line.appendChild(el('span', null, '+' + wallet.format(record.coins) + ' coins'));
     } else if (prize.kind === 'respins') {
@@ -1052,15 +1064,31 @@ window.MusicHub = window.MusicHub || {};
       note = 'Waiting in your prizes - unbox it free in the Store.';
     } else if (prize.kind === 'nothing') {
       note = 'Better luck next spin.';
+    } else if (won) {
+      note = (won.group === 'shard' ? 'A rare shard' : 'A new part') + ' for your Pressing page.';
     }
     if (note) {
       els.result.appendChild(el('span', 'wheel__result-note', note));
     }
   }
 
+  /**
+   * How big a win's celebration is: coins in place of a prize are a big
+   * win, and a shard a good one.
+   */
+  function tierOf(prize, record) {
+    if (record.coins && prize.kind !== 'coins') {
+      return 'epic';
+    }
+    if (prize.kind === 'item' && MusicHub.vinylParts.isShard(record.item)) {
+      return 'good';
+    }
+    return prize.tier;
+  }
+
   /** Everything a win brings with it, by how rare it is. */
   function celebrate(prize, record) {
-    var tier = record.coins && prize.kind !== 'coins' ? 'epic' : prize.tier;
+    var tier = tierOf(prize, record);
     var from = centreOf(els.machine);
     els.dialog.dataset.win = tier;
     raiseFx();
@@ -1126,7 +1154,7 @@ window.MusicHub = window.MusicHub || {};
    */
   function claim(record) {
     var prize = prizeById(record.id);
-    var claimed = wallet.updateWheel(function (wheel) {
+    var claimed = wallet.updateWheel(function (wheel, state) {
       if (!wheel.unclaimed || wheel.unclaimed.spinId !== record.spinId) {
         return false;
       }
@@ -1134,7 +1162,10 @@ window.MusicHub = window.MusicHub || {};
       if (record.coins || !prize) {
         return true;
       }
-      if (prize.kind === 'respins') {
+      if (prize.kind === 'item') {
+        // The item and the spin's end in one write.
+        MusicHub.vinylParts.receive(state.pressing, record.item);
+      } else if (prize.kind === 'respins') {
         wheel.respins += prize.respins;
       } else if (prize.kind === 'mystery') {
         wheel.freeVinyls += 1;
@@ -1143,7 +1174,20 @@ window.MusicHub = window.MusicHub || {};
       }
       return true;
     });
+    // A Pressing item, once claimed, still has its flight to show.
+    claimedItem = claimed && prize && prize.kind === 'item' && !record.coins ? record.item : null;
     return claimed ? (record.coins || 0) : 0;
+  }
+
+  // The item the last claim() handed out, if it was one.
+  var claimedItem = null;
+
+  /** The item just claimed flying to the navbar's Pressing tab, out of `from`. */
+  function flyItem(from, delay) {
+    if (claimedItem) {
+      MusicHub.vinylParts.show([claimedItem], { source: 'wheel', from: from, layer: coinLayer(), delay: delay });
+      claimedItem = null;
+    }
   }
 
   /** A prize left behind mid-spin (the page was left): handed out now, quietly. */
@@ -1156,6 +1200,7 @@ window.MusicHub = window.MusicHub || {};
     if (coins) {
       wallet.earn(coins, { from: els.dialog.open ? els.disc : els.open, layer: coinLayer() });
     }
+    flyItem(els.dialog.open ? els.disc : els.open, 0);
   }
 
   /* ---------------------------------------------------------------- spin */
@@ -1178,6 +1223,9 @@ window.MusicHub = window.MusicHub || {};
       record.coins = MYSTERY_FALLBACK_COINS;
     } else if (prize.kind === 'coins') {
       record.coins = prize.coins;
+    } else if (prize.kind === 'item') {
+      // Rolled now and stored with the spin, so a reload mid-spin keeps it.
+      record.item = MusicHub.vinylParts.roll();
     }
 
     var today = localDay();
@@ -1217,6 +1265,8 @@ window.MusicHub = window.MusicHub || {};
       celebrate(prize, record);
       render();
       finishWin(prize, record, coins);
+      // Shown under the wheel first, then off to the Pressing tab.
+      flyItem(els.disc, reducedMotion() ? 0 : 900);
       return null;
     });
   }
@@ -1248,7 +1298,7 @@ window.MusicHub = window.MusicHub || {};
   function finishWin(prize, record, coins) {
     var landed = coins ? earnShower(coins) : null;
     // The wheel stays out of reach until the whole celebration has played.
-    var tier = record.coins && prize.kind !== 'coins' ? 'epic' : prize.tier;
+    var tier = tierOf(prize, record);
     var token = {};
     celebration = token;
     render();

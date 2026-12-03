@@ -1440,6 +1440,11 @@ window.MusicHub = window.MusicHub || {};
           return song.status === 'matched';
         });
         return rewardSongs(snapshot, added).then(function (coins) {
+          // The last song's coins are off: one Pressing item for the whole
+          // setlist, once ever, out of the Add button.
+          if (added.length && snapshot.setlist.id) {
+            MusicHub.vinylParts.grant('setlist', 'part:setlist:' + snapshot.setlist.id, { from: els.addButton });
+          }
           // Done with this setlist: clear it away - and the search that found
           // it - and leave just the note.
           if (current === snapshot) {

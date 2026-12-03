@@ -50,8 +50,8 @@ window.MusicHub = window.MusicHub || {};
         title: 'Clear all saved data?',
         text: 'All of Music Hub\u2019s saved data is removed from this browser: the concert list, '
           + 'the artist graph, your concert history, the Discogs releases, your album history, '
-          + 'these settings - and your coins, bought Store items, vinyl collection and Wheel of Fortune '
-          + 'too. Only your Spotify and Google logins stay. '
+          + 'these settings - and your coins, bought Store items, vinyl collection, Wheel of Fortune, '
+          + 'Pressing parts, pressings and custom records too. Only your Spotify and Google logins stay. '
           + (MusicHub.sync.status().enabled
             ? 'Google Drive sync is on, so it\u2019s also deleted from your Google Drive and '
               + 'removed from your other synced devices. '
@@ -804,24 +804,30 @@ window.MusicHub = window.MusicHub || {};
     render();
   }
 
-  // Read by wallet.js (every sound) and collection.js (the listening coins).
+  // Read by wallet.js (every sound), collection.js (the listening coins)
+  // and vinyl-parts.js (the items earned in the Collection's Play view).
   var SOUND_SETTING = 'soundEffects';
   var LISTEN_COIN_SOUND_SETTING = 'listenCoinSound';
+  var LISTEN_ITEM_SOUND_SETTING = 'listenItemSound';
 
   /**
-   * The Sounds switches, both on unless turned off. With every sound off,
-   * the listening coins' switch is greyed out but keeps its own choice.
+   * The Sounds switches, all on unless turned off. With every sound off,
+   * the listening coins' and items' switches are greyed out but keep their
+   * own choices.
    */
   function initSoundSwitches() {
     var sound = document.getElementById('sound-effects');
     var listenCoins = document.getElementById('listen-coin-sound');
+    var listenItems = document.getElementById('listen-item-sound');
 
     function render() {
       listenCoins.disabled = !sound.checked;
+      listenItems.disabled = !sound.checked;
     }
 
     sound.checked = MusicHub.storage.getSetting(SOUND_SETTING, true) !== false;
     listenCoins.checked = MusicHub.storage.getSetting(LISTEN_COIN_SOUND_SETTING, true) !== false;
+    listenItems.checked = MusicHub.storage.getSetting(LISTEN_ITEM_SOUND_SETTING, true) !== false;
     render();
 
     // Only "off" is stored; on is the default.
@@ -831,6 +837,9 @@ window.MusicHub = window.MusicHub || {};
     });
     listenCoins.addEventListener('change', function () {
       MusicHub.storage.setSetting(LISTEN_COIN_SOUND_SETTING, listenCoins.checked ? null : false);
+    });
+    listenItems.addEventListener('change', function () {
+      MusicHub.storage.setSetting(LISTEN_ITEM_SOUND_SETTING, listenItems.checked ? null : false);
     });
   }
 

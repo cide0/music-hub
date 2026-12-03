@@ -67,6 +67,16 @@ window.MusicHub = window.MusicHub || {};
   // Settings' switch for those coins' clink: on unless turned off, so it
   // can be kept from sounding over the album.
   var LISTEN_COIN_SOUND_SETTING = 'listenCoinSound';
+  // Listening pays Pressing items too (vinyl-parts.js): one for every
+  // ITEM_LISTEN_MS, counted with the coins' ticks. The count runs on across
+  // albums and visits - store.pressing.listenMs, saved every
+  // LISTEN_SAVE_MS and whenever the listening stops.
+  var ITEM_LISTEN_MS = 10 * 60 * 1000;
+  var LISTEN_SAVE_MS = 60 * 1000;
+  var LISTEN_ITEM_SOUND_SETTING = 'listenItemSound';
+  // Listened since last saved, what was saved then, and whether the last
+  // tick was listening.
+  var itemListen = { heard: 0, saved: 0, was: false };
   var pollTimer = 0;
   // Bumped each time a new ask is scheduled, so an answer overtaken by one
   // (from before a pause, say) is ignored.
@@ -318,6 +328,21 @@ window.MusicHub = window.MusicHub || {};
     return byId;
   }
 
+  // Each card's rating pill as last drawn, by its record: what the item a
+  // first rating pays flies out of. Looked up when it sets off - the grid
+  // is drawn afresh as the item's stored.
+  var ratingPills = {};
+
+  function pillKey(vinyl) {
+    return vinyl.format + '|' + vinyl.unboxedAt;
+  }
+
+  function ratingPillOf(vinyl) {
+    return function () {
+      return ratingPills[pillKey(vinyl)] || null;
+    };
+  }
+
   /**
    * Opens the Albums page's Edit rating modal on the vinyl's album. The
    * change lands in the album history entry whose rating the pill shows.
@@ -331,8 +356,12 @@ window.MusicHub = window.MusicHub || {};
     }
     MusicHub.ratingDialog.open(entry, function (rating) {
       entry.rating = rating;
-      MusicHub.storage.write(HISTORY_KEY, stored);
+      var saved = MusicHub.storage.write(HISTORY_KEY, stored);
       render();
+      // An album's first rating pays one Pressing item, once per album.
+      if (saved && typeof rating === 'number') {
+        MusicHub.vinylParts.grant('rating', 'part:album:' + vinyl.album.id, { from: ratingPillOf(vinyl) });
+      }
     });
   }
 
@@ -422,6 +451,7 @@ window.MusicHub = window.MusicHub || {};
         rating.addEventListener('click', function () {
           editRating(vinyl);
         });
+        ratingPills[pillKey(vinyl)] = rating;
         heading.appendChild(rating);
       }
       body.appendChild(heading);
@@ -567,6 +597,7 @@ window.MusicHub = window.MusicHub || {};
       return (activeFilter !== 'exclusive' || isExclusive(vinyl)) && matchesQuery(vinyl);
     }));
     els.grid.textContent = '';
+    ratingPills = {};
     els.empty.hidden = all.length > 0;
     els.toolbar.hidden = !all.length;
     els.searchClear.hidden = !query;
@@ -1654,12 +1685,23 @@ window.MusicHub = window.MusicHub || {};
     window.clearInterval(listenTimer);
     var last = Date.now();
     var coins = LISTEN_COINS * (isExclusive(player.vinyl) ? EXCLUSIVE_LISTEN_FACTOR : 1);
+    itemListen.saved = MusicHub.wallet.pressing().listenMs;
+    itemListen.was = false;
     listenTimer = window.setInterval(function () {
       var now = Date.now();
       var elapsed = Math.min(now - last, LISTEN_TICK_MS * 2);
       last = now;
       if (!listening()) {
+        if (itemListen.was) {
+          itemListen.was = false;
+          saveListening();
+        }
         return;
+      }
+      itemListen.was = true;
+      itemListen.heard += elapsed;
+      if (itemListen.saved + itemListen.heard >= ITEM_LISTEN_MS || itemListen.heard >= LISTEN_SAVE_MS) {
+        saveListening(playerParts.record);
       }
       player.listenedMs += elapsed;
       if (player.listenedMs >= LISTEN_MS) {
@@ -1672,6 +1714,38 @@ window.MusicHub = window.MusicHub || {};
         });
       }
     }, LISTEN_TICK_MS);
+  }
+
+  /**
+   * Stores the listening counted since last time towards the next Pressing
+   * item - and, at ITEM_LISTEN_MS, hands it out (flying out of `from`, the
+   * record) with the rest carried over, in one write. Its sound follows
+   * Settings' "Item sound while playing an album".
+   */
+  function saveListening(from) {
+    var heard = itemListen.heard;
+    itemListen.heard = 0;
+    if (heard <= 0) {
+      return;
+    }
+    var due = itemListen.saved + heard >= ITEM_LISTEN_MS && MusicHub.vinylParts.grant('listen', null, {
+      from: from || null,
+      silent: MusicHub.storage.getSetting(LISTEN_ITEM_SOUND_SETTING, true) === false,
+      change: function (pressing) {
+        if (pressing.listenMs + heard < ITEM_LISTEN_MS) {
+          return false;
+        }
+        pressing.listenMs = pressing.listenMs + heard - ITEM_LISTEN_MS;
+        return true;
+      },
+    });
+    if (!due) {
+      MusicHub.wallet.updatePressing(function (pressing) {
+        pressing.listenMs += heard;
+        return true;
+      });
+    }
+    itemListen.saved = MusicHub.wallet.pressing().listenMs;
   }
 
   /** Back to the collection. The album keeps playing on Spotify. */
@@ -2007,6 +2081,8 @@ window.MusicHub = window.MusicHub || {};
     playRun += 1;
     window.clearTimeout(pollTimer);
     window.clearInterval(listenTimer);
+    saveListening();
+    itemListen.was = false;
     saveSong = null;
     MusicHub.songPlaylists.forget();
     if (els.songDialog.open) {
@@ -3086,11 +3162,19 @@ window.MusicHub = window.MusicHub || {};
     render();
   });
 
-  // Back in the tab: catch up on what Spotify played meanwhile.
+  // Back in the tab: catch up on what Spotify played meanwhile. Off to
+  // another: what was listened to so far is saved.
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && player && player.started && !switching) {
+    if (document.hidden) {
+      saveListening();
+      return;
+    }
+    if (player && player.started && !switching) {
       watchPlayback(playRun, 0);
     }
+  });
+  window.addEventListener('pagehide', function () {
+    saveListening();
   });
 
   // Unboxed in another tab.

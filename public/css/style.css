@@ -7742,6 +7742,161 @@ button.turntable__power:focus-visible {
     0 0 16px color-mix(in srgb, var(--coin-bright) 45%, transparent);
 }
 
+/* ------------------------------------------------------ Pressing items */
+
+/* The badge of new Pressing items: on the Pressing tab, and on the
+   hamburger button on phones, where that tab is folded away. Drawn before
+   the first paint by the navbar's inline script, then by vinyl-parts.js. */
+.item-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--item-badge-bg);
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.item-badge[hidden] {
+  display: none;
+}
+
+.navbar__toggle {
+  position: relative;
+}
+
+.navbar__toggle-badge {
+  position: absolute;
+  top: -0.3125rem;
+  right: -0.3125rem;
+  box-shadow: 0 0 0 2px var(--color-surface);
+  pointer-events: none;
+}
+
+/* The card an item flies to the navbar in: its mini preview with a soft
+   purple glow - gold, with sparkles, for a shard. Moved by vinyl-parts.js
+   (transform), over the page or in an open modal's layer. */
+.item-flight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1001;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--color-surface-raised) 85%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-glow) 55%, transparent),
+    0 0 18px color-mix(in srgb, var(--item-glow) 65%, transparent);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.item-flight__preview {
+  position: absolute;
+  inset: 4px;
+}
+
+.item-flight__preview .vinyl {
+  inset: 0;
+}
+
+.item-flight--shard {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--item-shard-gold) 75%, transparent),
+    0 0 22px color-mix(in srgb, var(--item-shard-gold) 75%, transparent);
+}
+
+.item-flight__sparkle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: var(--rarity-gold-shine);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  animation: item-sparkle 0.9s ease-in-out infinite;
+}
+
+.item-flight__sparkle:nth-child(2) { top: -6px; left: 8px; }
+.item-flight__sparkle:nth-child(3) { top: 10px; right: -6px; animation-delay: 0.22s; }
+.item-flight__sparkle:nth-child(4) { bottom: -5px; left: 26px; animation-delay: 0.45s; }
+.item-flight__sparkle:nth-child(5) { bottom: 14px; left: -6px; animation-delay: 0.67s; }
+
+@keyframes item-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.4); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+/* The item's name rising out of where it was earned, like the coins' "+50". */
+.item-float {
+  position: fixed;
+  z-index: 1001;
+  max-width: min(80vw, 22rem);
+  overflow: hidden;
+  color: var(--color-purple-100);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 10px var(--color-black);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.item-float--shard {
+  color: var(--item-shard-gold);
+}
+
+/* The backfill's card the items stream out of. */
+.item-summary {
+  position: fixed;
+  z-index: 1001;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(86vw, 24rem);
+  padding: 0.875rem 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--item-glow) 60%, transparent);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface-raised);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--item-glow) 45%, transparent), 0 12px 32px var(--color-black);
+  color: var(--color-text);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* What items fly to, lifted over an open modal's backdrop (the Wheel of
+   Fortune): a copy vinyl-parts.js lays right over the real one. */
+.item-target--lifted {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  margin: 0;
+  background-color: var(--color-surface);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--item-glow) 55%, transparent);
+  pointer-events: none;
+}
+
+.item-target--lifted.navbar__toggle {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item-flight__sparkle {
+    animation: none;
+  }
+}
+
+/* The Pressing page, until its shelf and mold arrive. */
+.pressing__summary {
+  color: var(--color-text-muted);
+}
+
 /* ------------------------------------------------------------ name styles */
 
 /* Name styles from the Store, worn by the navbar's profile pill (via
@@ -10835,6 +10990,41 @@ button.turntable__power:focus-visible {
 .wheel__result--legendary .wheel__result-line {
   color: var(--color-text);
   text-shadow: 0 0 12px var(--rarity-pink), 0 0 24px var(--rarity-blue);
+}
+
+/* A Pressing item won: its preview and name, gold-glowing for a shard. */
+.wheel__result-item {
+  max-width: 100%;
+  font-size: 1.25rem;
+}
+
+.wheel__result-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wheel__result-preview {
+  position: relative;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--item-glow) 60%, transparent);
+}
+
+.wheel__result-preview .vinyl {
+  inset: 0;
+}
+
+.wheel__result-item--shard {
+  color: var(--item-shard-gold);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--item-shard-gold) 55%, transparent);
+}
+
+.wheel__result-item--shard .wheel__result-preview {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--item-shard-gold) 75%, transparent);
 }
 
 .wheel__result-note {

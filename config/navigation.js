@@ -11,6 +11,9 @@ export const tabs = [
   // `coins`: the tab carries the coin balance next to its label.
   { label: 'Store', href: '/store', external: false, coins: true },
   { label: 'Collection', title: 'Vinyl collection', href: '/collection', external: false },
+  // `pressing`: the tab carries the badge of new Pressing items, and is
+  // where they fly (public/js/vinyl-parts.js).
+  { label: 'Pressing', title: 'Vinyl pressing', href: '/pressing', external: false, pressing: true },
   { label: 'Video Matcher', href: 'https://spotify-video-matcher.onrender.com/', external: true },
   { label: 'Release List', href: 'https://spotifyreleaselist.netlify.app/', external: true },
   { label: 'Listening Stats', href: 'https://stats.fm/user/cide?range=lifetime', external: true },

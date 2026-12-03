@@ -1,7 +1,8 @@
 /*
  * The coin wallet, on every page: the balance in the navbar, the Store's
- * bought items, the unboxed vinyls and the Daily Spin's winnings, all under
- * one `store` key in localStorage (see public/js/storage.js).
+ * bought items, the unboxed vinyls, the Daily Spin's winnings and the
+ * Pressing page's items (vinyl-parts.js), all under one `store` key in
+ * localStorage (see public/js/storage.js).
  *
  * Coins earned anywhere go through earn(): they burst out of where they
  * were won, fly up to the navbar's balance and count it up as each one
@@ -72,6 +73,48 @@ window.MusicHub = window.MusicHub || {};
     };
   }
 
+  /** `map`'s positive whole counts by string key ({ "pattern:marble:gold": 3 }); the rest dropped. */
+  function loadCounts(map) {
+    var counts = {};
+    if (map && typeof map === 'object' && !Array.isArray(map)) {
+      Object.keys(map).forEach(function (id) {
+        var count = Math.floor(Number(map[id]) || 0);
+        if (count > 0) {
+          counts[id] = count;
+        }
+      });
+    }
+    return counts;
+  }
+
+  /*
+   * The Pressing page's items (vinyl-parts.js grant()): how many of each
+   * part and shard are on the shelf, the copies received since the page was
+   * last left (its New labels), every item id ever received (the collected
+   * count - never shrinks), how many arrived since the page was last opened
+   * (the navbar's badge), the listening towards the next item on the
+   * Collection's record player, whether the one-off backfill for albums
+   * rated before items existed has run - and the half-built record and
+   * the pressed ones not on an album yet.
+   */
+  function loadPressing(stored) {
+    var pressing = stored && typeof stored === 'object' ? stored : {};
+    return {
+      parts: loadCounts(pressing.parts),
+      fresh: loadCounts(pressing.fresh),
+      received: Array.isArray(pressing.received) ? pressing.received.filter(function (id, index, all) {
+        return typeof id === 'string' && all.indexOf(id) === index;
+      }) : [],
+      unseen: Math.max(0, Math.floor(Number(pressing.unseen) || 0)),
+      listenMs: Math.max(0, Math.floor(Number(pressing.listenMs) || 0)),
+      backfilled: pressing.backfilled === true,
+      draft: pressing.draft && typeof pressing.draft === 'object' && !Array.isArray(pressing.draft) ? pressing.draft : null,
+      pressings: Array.isArray(pressing.pressings) ? pressing.pressings.filter(function (record) {
+        return record && typeof record.id === 'string' && record.recipe && typeof record.recipe === 'object';
+      }) : [],
+    };
+  }
+
   function load() {
     var stored = storage.read(STORE_KEY, null) || {};
     return {
@@ -84,8 +127,10 @@ window.MusicHub = window.MusicHub || {};
         return vinyl && typeof vinyl.format === 'string';
       }) : [],
       wheel: loadWheel(stored.wheel),
+      pressing: loadPressing(stored.pressing),
       // What has paid out its coins once and never will again (earnOnce),
-      // e.g. "concert:<id>" - kept here, not with what it was for, so
+      // e.g. "concert:<id>" - and its Pressing item ("part:concert:<id>",
+      // vinyl-parts.js grant()) - kept here, not with what it was for, so
       // clearing that data doesn't make it pay again.
       rewarded: Array.isArray(stored.rewarded) ? stored.rewarded.filter(function (key) {
         return typeof key === 'string';
@@ -211,6 +256,23 @@ window.MusicHub = window.MusicHub || {};
   function updateWheel(change) {
     return update(function (state) {
       return change(state.wheel, state);
+    });
+  }
+
+  /** The Pressing page's items and records (see loadPressing). */
+  function pressing() {
+    return load().pressing;
+  }
+
+  /**
+   * Changes the Pressing state: `change(pressing, state)` edits it (and the
+   * rest of the wallet - its `rewarded` keys, coins, vinyls) in place, so
+   * an item and what it was for are one write; returning false leaves
+   * everything as it was. True when it was saved.
+   */
+  function updatePressing(change) {
+    return update(function (state) {
+      return change(state.pressing, state);
     });
   }
 
@@ -900,28 +962,55 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * One coin's flight: a burst out to a random spot around where it was
-   * won, then a curve up to the balance, speeding up as it goes, flipping
-   * all the way. `showerSize` is how many fly with it. Calls `landed`
-   * when it gets there; returns when that will be (performance.now()).
+   * The way coins fly - and the Pressing items after them (vinyl-parts.js):
+   * from `from` out to a random spot `reach` px away, mostly upwards, then
+   * along a curve bowing to one side towards `to`. Walk it with flightAt.
    */
-  function flyCoin(sky, from, to, delay, showerSize, landed) {
+  function flightPath(from, to, reach) {
     // Out and mostly up, like coins spilling from an opened chest.
     var angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
-    // A bigger shower spreads wider, so it doesn't bunch into one clump.
-    var reach = (45 + Math.random() * 85) * (1 + Math.min(showerSize, MAX_FLYING_COINS) / 90);
     var burst = { x: from.x + Math.cos(angle) * reach, y: from.y + Math.sin(angle) * reach };
     // The curve bows away from the straight line, to one side or the other.
     var side = Math.random() < 0.5 ? -1 : 1;
-    var duration = FLY_MS + Math.random() * 250;
-    var start = performance.now() + delay;
-    sky.coins.push({
+    return {
       from: from,
       burst: burst,
       control: {
         x: lerp(burst.x, to.x, 0.5) + side * (60 + Math.random() * 120),
         y: Math.min(burst.y, to.y) + (lerp(burst.y, to.y, 0.5) - Math.min(burst.y, to.y)) * 0.3,
       },
+      to: to,
+    };
+  }
+
+  /**
+   * Where a flight (flightPath, `to` as it is now) is `t` of the way
+   * through (0-1): { x, y, scale - the coins' size there -, burst: still
+   * bursting out?, progress: 0-1 through that part }.
+   */
+  function flightAt(path, t) {
+    var at = coinAt(path, t);
+    var bursting = t <= BURST_SHARE;
+    at.burst = bursting;
+    at.progress = bursting ? t / BURST_SHARE : (t - BURST_SHARE) / (1 - BURST_SHARE);
+    return at;
+  }
+
+  /**
+   * One coin's flight: a burst out to a random spot around where it was
+   * won, then a curve up to the balance, speeding up as it goes, flipping
+   * all the way. `showerSize` is how many fly with it. Calls `landed`
+   * when it gets there; returns when that will be (performance.now()).
+   */
+  function flyCoin(sky, from, to, delay, showerSize, landed) {
+    // A bigger shower spreads wider, so it doesn't bunch into one clump.
+    var path = flightPath(from, to, (45 + Math.random() * 85) * (1 + Math.min(showerSize, MAX_FLYING_COINS) / 90));
+    var duration = FLY_MS + Math.random() * 250;
+    var start = performance.now() + delay;
+    sky.coins.push({
+      from: path.from,
+      burst: path.burst,
+      control: path.control,
       to: to,
       start: start,
       duration: duration,
@@ -1096,6 +1185,9 @@ window.MusicHub = window.MusicHub || {};
     removeVinyl: removeVinyl,
     wheel: wheel,
     updateWheel: updateWheel,
+    pressing: pressing,
+    updatePressing: updatePressing,
+    loadPressing: loadPressing,
     buySpin: buySpin,
     format: format,
     coinSvg: coinSvg,
@@ -1110,5 +1202,9 @@ window.MusicHub = window.MusicHub || {};
     clink: clink,
     audioOutput: output,
     flyingCount: flyingCount,
+    // The coins' path, for the Pressing items flying the same way.
+    flightPath: flightPath,
+    flightAt: flightAt,
+    FLY_MS: FLY_MS,
   };
 })(window.MusicHub);

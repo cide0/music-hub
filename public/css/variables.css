@@ -306,6 +306,11 @@
   --coin-face: var(--rarity-gold);
   --coin-bright: var(--rarity-gold-bright);
   --coin-shine: var(--rarity-gold-shine);
+  /* Pressing items flying to the navbar (vinyl-parts.js): a part's soft
+     purple glow, a shard's gold one, and the badge of new items. */
+  --item-glow: var(--color-purple-300);
+  --item-shard-gold: var(--rarity-gold-bright);
+  --item-badge-bg: var(--color-accent);
   --rainbow-1: var(--vinyl-red);
   --rainbow-2: var(--vinyl-orange);
   --rainbow-3: var(--vinyl-yellow);

@@ -129,8 +129,20 @@ window.MusicHub = window.MusicHub || {};
     return stored && Array.isArray(stored.listened) ? stored.listened : [];
   }
 
+  /** True when it was saved. */
   function saveHistory() {
-    MusicHub.storage.write(HISTORY_KEY, { listened: history });
+    return MusicHub.storage.write(HISTORY_KEY, { listened: history });
+  }
+
+  /**
+   * An album's first rating pays one Pressing item (vinyl-parts.js), once
+   * per album whatever happens to its entry - only for a saved number.
+   * `after`: coins from the same action, which fly first.
+   */
+  function grantRatingItem(albumId, rating, from, after) {
+    if (typeof rating === 'number' && albumId && MusicHub.vinylParts) {
+      MusicHub.vinylParts.grant('rating', 'part:album:' + albumId, { from: from, after: after });
+    }
   }
 
   /** The Saved Albums as last fetched, or null before the first fetch. */
@@ -1228,10 +1240,11 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /** The tier's coins, flying up to the navbar from `from`. */
+  /** Resolves once the coins have landed. */
   function earnCoins(tier, from) {
-    if (MusicHub.wallet) {
-      MusicHub.wallet.earn(TIER_COINS[tier] || TIER_COINS.blue, { from: from });
-    }
+    return MusicHub.wallet
+      ? MusicHub.wallet.earn(TIER_COINS[tier] || TIER_COINS.blue, { from: from })
+      : Promise.resolve();
   }
 
   function showReveal(album) {
@@ -1365,16 +1378,19 @@ window.MusicHub = window.MusicHub || {};
           };
           MusicHub.ratingDialog.applyOwned(entry, owned);
           history.push(entry);
-          saveHistory();
+          var saved = saveHistory();
           renderHistory();
         }
         current = null;
         els.dialog.close();
         showRestingState(true);
         // The listening bonus: the tier's coins once more - only for an
-        // album that actually joined the history.
+        // album that actually joined the history - and then its rating's item.
         if (!already) {
-          earnCoins(album.tier, els.openButton);
+          var coins = earnCoins(album.tier, els.openButton);
+          if (saved) {
+            grantRatingItem(album.id, rating, els.openButton, coins);
+          }
         }
       })
       .catch(function (err) {
@@ -1625,12 +1641,16 @@ window.MusicHub = window.MusicHub || {};
         };
         MusicHub.ratingDialog.applyOwned(entry, owned);
         history.push(entry);
-        saveHistory();
+        var saved = saveHistory();
         historyOpen = true;
         renderHistory();
         setAddingAlbum(false);
         els.addDialog.close();
         showHistoryNotice(album.name + ' by ' + album.artistName + ' was added to your album history.');
+        if (saved) {
+          // The modal's gone: the item sets off from the middle of the screen.
+          grantRatingItem(album.id, rating, els.addSubmit);
+        }
       })
       .catch(function (err) {
         setAddingAlbum(false);
@@ -1640,14 +1660,25 @@ window.MusicHub = window.MusicHub || {};
 
   /* ------------------------------------------------------ editing a rating */
 
+  // Each history entry's rating pill as last drawn, for the item a first
+  // rating pays to fly out of.
+  var ratingPills = new WeakMap();
+
+  function ratingPillOf(entry) {
+    return ratingPills.get(entry) || null;
+  }
+
   /** The rating and whether it's owned on vinyl, CD or both (only asked here). */
   function openRatingDialog(entry) {
     MusicHub.ratingDialog.open(entry, function (rating, owned) {
       // The stored entry itself, so the change lands in the history.
       entry.rating = rating;
       MusicHub.ratingDialog.applyOwned(entry, owned);
-      saveHistory();
+      var saved = saveHistory();
       renderHistory();
+      if (saved) {
+        grantRatingItem(entry.spotifyAlbumId, rating, ratingPillOf(entry));
+      }
     }, { owned: true });
   }
 
@@ -1717,6 +1748,7 @@ window.MusicHub = window.MusicHub || {};
     rating.addEventListener('click', function () {
       openRatingDialog(entry);
     });
+    ratingPills.set(entry, rating);
     item.appendChild(rating);
 
     // The album's vinyl releases on Discogs, as on the Collection's player.

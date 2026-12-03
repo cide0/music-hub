@@ -646,9 +646,9 @@ Routes: `/store` and `/collection`, both tabs after Albums (the Album Suggester'
 
 **Rotation playlists:** any chosen playlist in Settings' Collection checklist except Liked Songs can be a rotation playlist: in a ticked row, on the right just before its tick, a **Rotation** switch (outside the row's labels, so it doesn't tick the row) and, under the row while it's on, "Keep the newest [N] songs" (a whole number, 1-10,000 - Spotify's own cap; turned on, it starts at the playlist's current song count, else 10, so switching it on takes nothing off). Stored as `rotation: N` on the playlist's `collectionPlaylists` entry, so unticking the playlist drops it. The subsection's text explains it (without the details below). Adding a song to a rotation playlist from the record player (the + or the modal) first reads the playlist's songs (`GET /playlists/{id}/items`, every page, with each one's `added_at`), then adds the song, then takes off the songs that have been on it longest (no date counts as oldest; then the playlist's order) until it's back at N - every copy of each, as Spotify removes by URI, and never the song just added. Under N, it's a plain add. Reading the songs failing fails that playlist's add (named in the modal like any failure), so the playlist never grows past N; a removal failing after the add is only logged, and the next add catches up. Songs pushed out lose that playlist in the song memory too. Songs added in Spotify itself count towards N but rotate nothing.
 
-**Sounds:** Settings has a **Sounds** section with two switches (the Artist Graph's switch style), both on by default and stored under the `settings` key: **Sound effects** (`soundEffects`) turns every synthesised sound in the app off - `MusicHub.wallet.audioContext()` then returns null, and so does the Album Suggester's own context, so nothing is played - and **Coin sound while playing an album** (`listenCoinSound`) keeps the coins earned in the Play view - by listening and by putting a song on a playlist - silent (`earn`'s `silent` option): they still fly in, without their clink over the music. With every sound off, the second switch is greyed out but keeps its choice. Music on Spotify isn't affected.
+**Sounds:** Settings has a **Sounds** section with three switches (the Artist Graph's switch style), all on by default and stored under the `settings` key: **Sound effects** (`soundEffects`) turns every synthesised sound in the app off - `MusicHub.wallet.audioContext()` then returns null, and so does the Album Suggester's own context, so nothing is played - **Coin sound while playing an album** (`listenCoinSound`) keeps the coins earned in the Play view - by listening and by putting a song on a playlist - silent (`earn`'s `silent` option): they still fly in, without their clink over the music - and **Item sound while playing an album** (`listenItemSound`) does the same for the Pressing items earned in the Play view (the listening item, or a Wheel of Fortune spin made there; see Pressing). With every sound off, the other two switches are greyed out but keep their choices. Music on Spotify isn't affected.
 
-**Persistence:** one `store` key (in `APP_DATA_KEYS`, so it travels with Export/Import). Settings' "Clear all data" removes it along with everything else - coins, bought and equipped items, the vinyl collection and the Wheel of Fortune state - and its confirm dialog says so; only the Spotify and Google logins stay. With Google Drive sync on, it's deleted from Drive and the other synced devices too.
+**Persistence:** one `store` key (in `APP_DATA_KEYS`, so it travels with Export/Import). Settings' "Clear all data" removes it along with everything else - coins, bought and equipped items, the vinyl collection, the Wheel of Fortune state and the Pressing parts, pressings and custom records - and its confirm dialog says so; only the Spotify and Google logins stay. With Google Drive sync on, it's deleted from Drive and the other synced devices too.
 
 ```
 {
@@ -660,6 +660,40 @@ Routes: `/store` and `/collection`, both tabs after Albums (the Album Suggester'
     // The album it was pressed for (missing on vinyls unboxed before albums were picked).
     album: { id: "<spotify album id>", name: "...", artist: "...", imageUrl: "...", spotifyUrl: "..." }
   }]
+}
+```
+
+### Pressing
+
+Route: `/pressing`, the tab after Collection ("Vinyl pressing"), behind the usual Spotify-login gating. The full plan is `docs/Pressing – Page Plan.md`; built so far: the parts catalog (`vinyl-parts.js`, drawn by `vinyl.js`) and earning items. The page itself is a placeholder until its mold arrives.
+
+**Earning items:** an item is one roll of the catalog (a part 95% of the time, a shard 5%), handed out by `MusicHub.vinylParts.grant(source, key, { from })`:
+
+| Source | Items | Limit |
+| --- | --- | --- |
+| Rating an album (Albums' two "add to history" modals and its Edit rating, the Collection's rating pill) | 1 | the album's first rating, `part:album:<spotifyAlbumId>` |
+| "I'm attending" a concert (on top of its 1,000 coins) | 1 | once per concert, `part:concert:<id>` |
+| A setlist put on a playlist (after its songs' coins) | 1 | once per setlist, `part:setlist:<setlist.fm id>` |
+| Listening on the Collection's record player | 1 per 10 minutes | none; the count (`pressing.listenMs`) runs across albums and visits, saved once a minute and when the listening stops |
+| Wheel of Fortune's **Pressing Item** slice (17.5%, common - in place of the old 750 coins) | 1 | per spin; rolled with the spin and kept in its `unclaimed` prize, so a reload mid-spin keeps it; the result shows its preview and name, and a shard gets the "good" celebration |
+
+A keyed grant does nothing once its key is in `store.rewarded`; the key and the item are one `store` write (`wallet.updatePressing`). Saving an empty rating pays nothing. On the first page load with items (inside `MusicHub.sync.ready`), every distinct album already rated in the history pays one item once, all in one write that also sets `pressing.backfilled`; a card in the middle of the screen says "12 items from albums you've already rated" and the items stream out of it.
+
+**The flight:** each item is stored straight away, then a small card (its mini preview, glowing purple - or gold with sparkles for a shard) bursts out of where it was earned (the middle of the screen when that's gone or off-screen) and flies along the coins' path to the navbar's Pressing tab (the hamburger button on phones), shrinking as it goes, with its name rising like the coins' "+50". The tab hops and its badge counts up as it lands. Where coins come from the same action, the item sets off as they land; items from different sources at once queue up; a stream flies at most 10 cards, the badge counting the rest. Over the open Wheel of Fortune it flies in the wheel's top layer, to a copy of the tab laid over the backdrop. Reduced motion: no flight, the badge just counts. Every item is announced in a polite live region ("New item: Coral Marble").
+
+**The badge** shows `pressing.unseen`, drawn by the navbar's inline script before the first paint like the coin balance; opening the Pressing page clears it, and items arriving while it's open don't count on it.
+
+**The item sound** (`MusicHub.sfx.item({ shard })`): a soft vinyl pop with a breath of crackle and an airy whoosh as the card leaves, a detuned music-box bell (root, then fifth) as it lands - a shard adds a higher third note and a glittering shimmer. It follows Sound effects, and in the Play view Settings' "Item sound while playing an album".
+
+```
+store.pressing: {
+  parts: { "pattern:marble:gold": 3, ... },   // on the shelf
+  fresh: { "pattern:marble:gold": 2 },         // the New labels: received since the page was last left
+  received: ["pattern:marble:gold", ...],      // every item id ever received
+  unseen: 2,                                   // the navbar badge
+  listenMs: 372000,                            // listening towards the next item
+  backfilled: true,                            // the one-off backfill has run
+  draft: null, pressings: []                   // the mold and the pressed records (to come)
 }
 ```
 
