@@ -807,7 +807,6 @@ window.MusicHub = window.MusicHub || {};
     els.savedCountNumber.textContent = String(count);
     els.savedCount.setAttribute('aria-label', text);
     els.savedCount.title = text;
-    els.savedCount.classList.toggle('player__saved-count--some', count > 0);
     els.savedCount.hidden = els.trackCountWrap.hidden;
   }
 

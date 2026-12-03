@@ -9392,8 +9392,8 @@ button.turntable__power:focus-visible {
   z-index: 1;
 }
 
-/* In the track count's pill, the + 's heart before the number: dim at 0,
-   in the accent (like the saved + ) once a song is on a playlist. */
+/* In the track count's pill, the + 's heart before the number, filled in
+   the accent like the saved + 's. */
 .player__saved-count {
   display: flex;
   align-items: center;
@@ -9403,7 +9403,7 @@ button.turntable__power:focus-visible {
   border: 1px solid var(--color-purple-700);
   border-radius: 999px;
   background-color: var(--color-purple-900);
-  color: var(--color-purple-300);
+  color: var(--color-text);
   font-size: 0.9375rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -9418,18 +9418,9 @@ button.turntable__power:focus-visible {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.player__saved-count--some {
-  color: var(--color-purple-50);
-}
-
-.player__saved-count--some .player__saved-count-heart {
   fill: var(--color-accent);
   stroke: var(--color-accent);
+  stroke-width: 2;
 }
 
 .player__count-wrap[hidden] {
