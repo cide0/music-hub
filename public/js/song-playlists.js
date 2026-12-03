@@ -60,6 +60,11 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
+  /** How many songs went on a playlist while this album plays (and are still on one). */
+  function savedCount() {
+    return Object.keys(memory).length;
+  }
+
   /** The album is off the turntable: every song is a + again. */
   function forget() {
     memory = {};
@@ -366,6 +371,7 @@ window.MusicHub = window.MusicHub || {};
     missingDefaults: missingDefaults,
     playlistsOf: playlistsOf,
     isSaved: isSaved,
+    savedCount: savedCount,
     change: change,
     addToDefaults: addToDefaults,
     forget: forget,

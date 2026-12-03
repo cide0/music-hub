@@ -782,6 +782,7 @@ window.MusicHub = window.MusicHub || {};
     els.trackCount.textContent = number + '/' + count;
     els.trackCount.setAttribute('aria-label', 'Track ' + number + ' of ' + count + ': the album\u2019s tracks');
     els.trackCountWrap.hidden = false;
+    paintSavedCount();
     showTrackList(number);
     showSaveButton(song);
   }
@@ -790,6 +791,24 @@ window.MusicHub = window.MusicHub || {};
     els.song.hidden = true;
     els.trackCountWrap.hidden = true;
     els.trackCountWrap.classList.remove('player__count-wrap--open');
+    els.savedCount.hidden = true;
+  }
+
+  /**
+   * Beside the track count: how many songs went on a playlist while this
+   * album plays - as songPlaylists knows it, so it starts at 0 with every
+   * album and a song taken off them all again no longer counts.
+   */
+  function paintSavedCount() {
+    var count = MusicHub.songPlaylists.savedCount();
+    var text = count === 1
+      ? '1 song added to playlists while this album plays'
+      : count + ' songs added to playlists while this album plays';
+    els.savedCountNumber.textContent = String(count);
+    els.savedCount.setAttribute('aria-label', text);
+    els.savedCount.title = text;
+    els.savedCount.classList.toggle('player__saved-count--some', count > 0);
+    els.savedCount.hidden = els.trackCountWrap.hidden;
   }
 
   /** A track's length: "3:07". */
@@ -1798,6 +1817,7 @@ window.MusicHub = window.MusicHub || {};
     MusicHub.songPlaylists.addToDefaults(song.uri).then(function (result) {
       setSaveBusy(false);
       paintTrackListSaved();
+      paintSavedCount();
       // The heart pops in the row too (style.css), wherever it was pressed.
       var popped = result.added > 0;
       if (popped && saveSong && saveSong.uri === song.uri) {
@@ -1907,6 +1927,7 @@ window.MusicHub = window.MusicHub || {};
     MusicHub.songPlaylists.change(song.uri, diff.add, diff.remove).then(function (result) {
       setSaveBusy(false);
       paintTrackListSaved();
+      paintSavedCount();
       MusicHub.songPlaylists.noteAdded(diff.add.filter(function (id) {
         return result.failed.indexOf(id) === -1;
       }));
@@ -2993,6 +3014,8 @@ window.MusicHub = window.MusicHub || {};
     els.trackLabel = document.getElementById('player-track-label');
     els.trackCount = document.getElementById('player-count');
     els.trackCountWrap = document.getElementById('player-count-wrap');
+    els.savedCount = document.getElementById('player-saved-count');
+    els.savedCountNumber = document.getElementById('player-saved-count-number');
     els.trackList = document.getElementById('player-tracklist');
     els.actions = document.getElementById('player-actions');
 
