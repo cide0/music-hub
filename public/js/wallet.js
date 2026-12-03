@@ -279,7 +279,10 @@ window.MusicHub = window.MusicHub || {};
   /**
    * Takes `vinyl` out of the collection - the one unboxed with that format
    * at that time - so the Store's Mystery Vinyl can unbox its style again.
-   * No coins come back. False when it wasn't in the collection.
+   * No coins come back. A custom record (the Pressing page's, `custom:
+   * true`) goes back to Your pressings instead, in the same write: its
+   * pressing's id, name, recipe and pressed date as they were, the album
+   * dropped. False when it wasn't in the collection.
    */
   function removeVinyl(vinyl) {
     return update(function (state) {
@@ -289,9 +292,34 @@ window.MusicHub = window.MusicHub || {};
       if (index === -1) {
         return false;
       }
-      state.vinyls.splice(index, 1);
+      var removed = state.vinyls.splice(index, 1)[0];
+      if (removed.custom === true && removed.recipe && typeof removed.recipe === 'object') {
+        state.pressing.pressings.push(pressingOf(removed, state));
+      }
       return true;
     });
+  }
+
+  /**
+   * A custom record from the collection as the pressed record it was:
+   * { id, name, recipe, pressedAt } (pressedAt only when it had one). Its
+   * id is kept unless something else holds it by now.
+   */
+  function pressingOf(vinyl, state) {
+    var taken = state.pressing.pressings.map(function (record) {
+      return record.id;
+    }).concat(state.vinyls.map(function (owned) {
+      return owned.pressingId;
+    }));
+    var id = typeof vinyl.pressingId === 'string' ? vinyl.pressingId : null;
+    while (!id || taken.indexOf(id) !== -1) {
+      id = 'p_' + Math.random().toString(36).slice(2, 8);
+    }
+    var record = { id: id, name: vinyl.format, recipe: vinyl.recipe };
+    if (typeof vinyl.pressedAt === 'string') {
+      record.pressedAt = vinyl.pressedAt;
+    }
+    return record;
   }
 
   // Each Store slot's equipped style goes on <html> as this attribute.

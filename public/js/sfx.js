@@ -469,11 +469,30 @@ window.MusicHub = window.MusicHub || {};
         pressPing(ctx, at);
       });
     },
-    /** A pressed record landing on the Your pressings tab: a soft, low pop. */
+    /**
+     * A pressed record landing on the Your pressings tab - or on the
+     * navbar's Pressing tab, back from the Collection: a soft, low pop.
+     */
     land: function () {
       run('land', function (ctx, at) {
         tone(ctx, at, 260, 120, 0.12, 0.09, 'sine');
         noise(ctx, at, 0.02, 'bandpass', 1400, 2, 0.06, 0.001);
+      });
+    },
+    /**
+     * Press onto an album: the cover landing on the record's blank label -
+     * a dull thunk (a low knock, muffled cardboard), then a short sparkle
+     * with the flash.
+     */
+    onto: function () {
+      run('onto', function (ctx, at) {
+        tone(ctx, at, 150, 58, 0.42, 0.22);
+        noise(ctx, at, 0.07, 'lowpass', 650, 0.7, 0.3, 0.002);
+        tone(ctx, at + 0.01, 420, 260, 0.05, 0.06, 'triangle');
+        [3136, 3951, 4699, 5274].forEach(function (note, index) {
+          tone(ctx, at + 0.09 + index * 0.045 + Math.random() * 0.015, note, note, 0.02, 0.28);
+        });
+        noise(ctx, at + 0.08, 0.32, 'highpass', 6500, 0.7, 0.022, 0.04);
       });
     },
   };

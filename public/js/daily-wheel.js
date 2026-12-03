@@ -176,9 +176,15 @@ window.MusicHub = window.MusicHub || {};
     return left.free || left.respins > 0 || wheel.freeVinyls > 0 || wheel.exclusives.length > 0 || !!wheel.unclaimed;
   }
 
-  /** The collection and the exclusives won but not pressed yet: what the wheel shouldn't hand out again. */
+  /**
+   * The collection and the exclusives won but not pressed yet: what the
+   * wheel shouldn't hand out again. Custom records (the Pressing page's)
+   * aren't catalog records, so one named like an exclusive holds nothing back.
+   */
   function heldExclusives() {
-    return wallet.vinyls().concat(wallet.wheel().exclusives);
+    return wallet.vinyls().filter(function (vinyl) {
+      return vinyl.custom !== true;
+    }).concat(wallet.wheel().exclusives);
   }
 
   function isHeld(format) {

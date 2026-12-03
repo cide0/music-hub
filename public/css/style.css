@@ -9321,7 +9321,8 @@ button.turntable__power:focus-visible {
   to { opacity: 1; }
 }
 
-/* A pressed record flying to the Your pressings tab (Keep for later). */
+/* A pressed record flying to the Your pressings tab (Keep for later), or
+   a custom one leaving the Collection for the navbar's Pressing tab. */
 .press-flyer {
   position: fixed;
   top: 0;
@@ -9333,6 +9334,68 @@ button.turntable__power:focus-visible {
 
 .press-flyer .vinyl {
   inset: 0;
+}
+
+/* Press onto an album (pressing.js): the record spinning with its blank
+   Test Pressing label, the album's cover dropping onto the label - square,
+   rounding into the label as it lands - a flash, and the result. The
+   press dialog's size, glow and X. */
+.onto-stage {
+  position: relative;
+  height: calc(var(--press-size) + 110px);
+  overflow: hidden;
+}
+
+.onto-stage__record {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  width: var(--press-size);
+  height: var(--press-size);
+  translate: -50% 0;
+}
+
+.onto-stage__record .vinyl {
+  inset: 0;
+}
+
+.onto-stage__record .vinyl__disc {
+  animation-play-state: running;
+  box-shadow:
+    0 6px 18px color-mix(in srgb, var(--color-black) 55%, transparent),
+    0 0 36px color-mix(in srgb, var(--record-glow) 55%, transparent);
+}
+
+/* The cover and the flash sit over the label: 34% of the record, centred. */
+.onto-stage__cover,
+.onto-stage__flash {
+  position: absolute;
+  top: calc(54px + var(--press-size) * 0.33);
+  left: calc(50% - var(--press-size) * 0.17);
+  width: calc(var(--press-size) * 0.34);
+  height: calc(var(--press-size) * 0.34);
+  pointer-events: none;
+}
+
+.onto-stage__cover {
+  border-radius: 50%;
+  background: var(--color-surface-raised) center / cover no-repeat;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--color-black) 60%, transparent);
+  opacity: 0;
+}
+
+/* An album without cover art: the app's logo, as on the Collection. */
+.onto-stage__cover--house {
+  background-image: url('/favicon.png');
+}
+
+.onto-stage__flash {
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--vinyl-white) 95%, transparent) 0 30%,
+    color-mix(in srgb, var(--record-glow) 55%, transparent) 55%,
+    transparent 72%);
+  opacity: 0;
 }
 
 @media (max-width: 900px) {
@@ -10734,6 +10797,38 @@ button.turntable__power:focus-visible {
   .vinyl-card--exclusive .concert-card__glitter::after {
     animation: none;
   }
+}
+
+/* A custom record (pressed on the Pressing page): its own frame - the
+   accent purple, dashed like a stamped edge - so it reads apart from the
+   wheel exclusives' gold, and a small "Custom" stamp beside its name. */
+.vinyl-card--custom,
+.vinyl-card--custom.release-card--playing {
+  border: 2px dashed var(--color-accent);
+}
+
+.vinyl-card__style--custom {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-right: 0.3125rem;
+}
+
+.vinyl-card__style--custom .vinyl-card__style-name {
+  min-width: 0;
+}
+
+.vinyl-card__stamp {
+  flex: none;
+  padding: 0 0.3125rem;
+  border: 1px dashed currentColor;
+  border-radius: 4px;
+  color: var(--color-purple-100);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  rotate: -4deg;
 }
 
 /* Filters the collection as you type. Sized like .release-search. */

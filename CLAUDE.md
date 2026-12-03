@@ -121,7 +121,9 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      flight to the navbar's Pressing tab and its badge,
                      the one-off backfill for albums already rated - the
                      items live in the `store` key's `pressing`, through
-                     wallet.js's loadPressing / updatePressing),
+                     wallet.js's loadPressing / updatePressing; and
+                     flyRecord(), a custom record leaving the Collection
+                     flying home to the Pressing tab),
                      sfx.js (synthesised sounds; item() = the item sound,
                      pressing = the Pressing page's mold, trade-up and
                      record press),
@@ -130,7 +132,11 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      its New labels, trading up, the press and Your
                      pressings in store.pressing.pressings - renaming,
                      loading one into the mold to add parts, kept in
-                     memory only until Press again),
+                     memory only until Press again - and pressing one
+                     onto an album: it moves into store.vinyls as a
+                     custom record, `custom: true`; the Collection
+                     draws those from their recipe, and removing one
+                     there sends it back via wallet.removeVinyl),
                      rating-dialog.js (the Edit rating modal: Albums'
                      history pen + the Collection's rating pill; only
                      Albums also asks owned on vinyl / CD - the entry's

@@ -232,6 +232,31 @@
         </div>
       </dialog>
 
+      <!-- Press onto an album (pressing.js pressOntoAlbum): once an album is
+           picked, its cover drops onto the record's blank label, and the
+           record is in the Collection. The X is greyed out until it lands. -->
+      <dialog class="modal press-dialog onto-dialog" id="onto-dialog" aria-labelledby="onto-name">
+        <button type="button" class="icon-button wheel__close press-dialog__close" id="onto-close" data-modal-close
+          aria-label="Close" title="Close" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+        <div class="onto-stage" aria-hidden="true">
+          <div class="onto-stage__record vinyl-stage" id="onto-record"></div>
+          <div class="onto-stage__cover" id="onto-cover"></div>
+          <div class="onto-stage__flash" id="onto-flash"></div>
+        </div>
+        <div class="press-result" id="onto-result" hidden>
+          <p class="unbox__eyebrow">Added to collection</p>
+          <h2 class="unbox__name" id="onto-name"></h2>
+          <p class="unbox__album" id="onto-album"></p>
+          <div class="modal__actions unbox__actions">
+            <a class="button button--primary" id="onto-collection" href="/collection?filter=custom">View collection</a>
+          </div>
+        </div>
+      </dialog>
+
       <!-- Page-level gating: no Spotify login, no page content. -->
       <section class="empty-state" data-auth-missing>
         <p>Please log in to Spotify first</p>

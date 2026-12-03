@@ -74,6 +74,9 @@
  *                                      pressing (inside a wallet update), for
  *                                      a write that does more (the wheel)
  *   show(ids, options)                 the flight of items already stored
+ *   flyRecord(node, from)              a custom record flying home to the
+ *                                      Pressing tab (out of the Collection):
+ *                                      no chime, no badge
  *   renderBadge(), clearBadge()        the navbar's Pressing badge
  *   'musichub:items' event             on document, { source, ids }, as items
  *                                      arrive (before their flight)
@@ -729,6 +732,62 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
+   * A custom record going home to the Pressing page - removed from the
+   * Collection, back to Your pressings: `node` (the record, fixed at
+   * `from`, a DOMRect - e.g. a .press-flyer) flies along the items' path
+   * to the navbar's Pressing tab (the hamburger button on phones),
+   * shrinking and turning, and lands with a soft pop. No item chime and
+   * nothing on the badge: it's no new item. `node` is gone once it lands;
+   * resolves then - at once, without a flight, with reduced motion or
+   * nowhere to fly to.
+   */
+  function flyRecord(node, from) {
+    var to = target();
+    if (reducedMotion() || !to || !from || !from.width) {
+      node.remove();
+      return Promise.resolve();
+    }
+    var wallet = MusicHub.wallet;
+    var start = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+    var goal = goalOf(to);
+    goal.node = to;
+    var path = wallet.flightPath(start, goal, 60);
+    var duration = ITEM_FLY_MS;
+    var end = 26 / from.width;
+    return new Promise(function (resolve) {
+      var begun = null;
+      function frame(now) {
+        begun = begun === null ? now : begun;
+        var t = Math.min(1, (now - begun) / duration);
+        if (goal.node.isConnected) {
+          var rect = goal.node.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            var moved = goalOf(goal.node);
+            goal.x = moved.x;
+            goal.y = moved.y;
+          }
+        }
+        var at = wallet.flightAt(path, t);
+        var scale = at.burst ? 1 - 0.25 * at.progress : 0.75 - (0.75 - end) * at.progress;
+        node.style.transform = 'translate(' + (at.x - from.width / 2).toFixed(1) + 'px, ' + (at.y - from.height / 2).toFixed(1) + 'px) '
+          + 'scale(' + scale.toFixed(3) + ') rotate(' + (t * 540).toFixed(0) + 'deg)';
+        node.style.opacity = t > 0.94 ? String(Math.max(0, (1 - t) / 0.06)) : '1';
+        if (t < 1) {
+          window.requestAnimationFrame(frame);
+          return;
+        }
+        node.remove();
+        bump(to);
+        if (MusicHub.sfx && MusicHub.sfx.pressing) {
+          MusicHub.sfx.pressing.land();
+        }
+        resolve();
+      }
+      window.requestAnimationFrame(frame);
+    });
+  }
+
+  /**
    * Shows `ids` (already stored) arriving: a card each - at most
    * MAX_STREAM_CARDS, the badge counting the rest - flying to the navbar,
    * each with the item sound. Options as grant()'s, plus `summary`: the
@@ -903,6 +962,7 @@ window.MusicHub = window.MusicHub || {};
     grant: grant,
     receive: receive,
     show: show,
+    flyRecord: flyRecord,
     renderBadge: renderBadge,
     clearBadge: clearBadge,
     LISTEN_ITEM_SOUND_SETTING: LISTEN_ITEM_SOUND_SETTING,

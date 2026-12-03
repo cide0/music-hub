@@ -3,7 +3,10 @@
  * on cards like the Discogs page's - the album's cover as the sleeve, the
  * record sliding out and spinning on hover. Play swaps the collection for
  * a turntable: the record drops onto it and spins while its album plays
- * on the user's Spotify.
+ * on the user's Spotify. Custom records - pressed on the Pressing page and
+ * pressed onto an album there (`custom: true`, drawn from their recipe) -
+ * sit among them, with their own filter; removed, they go back to Your
+ * pressings rather than away.
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -89,7 +92,8 @@ window.MusicHub = window.MusicHub || {};
   var HISTORY_KEY = 'albumSuggesterHistory';
   // Each album's rating by its Spotify id, read afresh on every render.
   var ratings = {};
-  // 'all' | 'exclusive': every vinyl, or only the Daily Spin's wheel exclusives.
+  // 'all' | 'exclusive' | 'custom': every vinyl, only the Daily Spin's wheel
+  // exclusives, or only the records pressed on the Pressing page (FILTERS).
   var activeFilter = 'all';
   // The vinyl the remove dialog is asking about.
   var pendingRemoval = null;
@@ -126,13 +130,14 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * The record as vinyl.js draws it: the album's cover as its label, or -
-   * for a vinyl unboxed before albums were picked - the app's logo.
+   * The record as vinyl.js draws it - a catalog one from its format, a
+   * custom one (the Pressing page's) from its recipe: the album's cover as
+   * its label, or - for a vinyl unboxed before albums were picked, or an
+   * album without cover art - the app's logo.
    */
   function renderRecord(vinyl) {
-    var spec = MusicHub.vinyl.describe(vinyl.format);
     var imageUrl = vinyl.album && vinyl.album.imageUrl;
-    var record = MusicHub.vinyl.render(spec, { seed: vinyl.seed, imageUrl: imageUrl });
+    var record = MusicHub.vinyl.renderAny(vinyl, { imageUrl: imageUrl, label: imageUrl ? undefined : 'blank' });
     if (!imageUrl) {
       record.classList.add('vinyl--house');
     }
@@ -150,16 +155,15 @@ window.MusicHub = window.MusicHub || {};
     if (card.record) {
       return card.record;
     }
-    var spec = MusicHub.vinyl.describe(vinyl.format);
     card.record = renderRecord(vinyl);
     cover.insertBefore(card.record, cover.firstChild);
     MusicHub.vinyl.setPlaying(card.record, false);
 
     var body = card.querySelector('.release-card__body');
     var imageUrl = vinyl.album && vinyl.album.imageUrl;
-    body.insertBefore(MusicHub.vinyl.backdrop(spec, { seed: vinyl.seed, imageUrl: imageUrl }), body.firstChild);
+    body.insertBefore(MusicHub.vinyl.backdropAny(vinyl, { imageUrl: imageUrl }), body.firstChild);
 
-    var colors = MusicHub.vinyl.glowColors(spec);
+    var colors = MusicHub.vinyl.glowColorsAny(vinyl);
     card.style.setProperty('--record-glow', colors.glow);
     card.style.setProperty('--record-accent', colors.accent);
     return card.record;
@@ -175,6 +179,10 @@ window.MusicHub = window.MusicHub || {};
     }
 
     function play() {
+      // A custom record on its way back to Your pressings (sendHome).
+      if (card.leaving) {
+        return;
+      }
       var fresh = !card.record;
       addRecord(card, cover, vinyl);
       window.cancelAnimationFrame(pending);
@@ -190,6 +198,9 @@ window.MusicHub = window.MusicHub || {};
     }
 
     function stop() {
+      if (card.leaving) {
+        return;
+      }
       window.cancelAnimationFrame(pending);
       card.classList.remove('release-card--playing');
       if (card.record) {
@@ -371,18 +382,45 @@ window.MusicHub = window.MusicHub || {};
     return id && typeof ratings[id] === 'number' ? ratings[id] : null;
   }
 
+  /** A wheel exclusive - never a custom record, whatever it's called. */
   function isExclusive(vinyl) {
-    return MusicHub.vinylCatalog.exclusives.some(function (exclusive) {
+    return !isCustom(vinyl) && MusicHub.vinylCatalog.exclusives.some(function (exclusive) {
       return exclusive.format === vinyl.format;
     });
+  }
+
+  /** A record pressed on the Pressing page (its `format` is the name it was given there). */
+  function isCustom(vinyl) {
+    return !!vinyl && vinyl.custom === true;
+  }
+
+  /**
+   * A custom record's search words: "custom", and the names of its parts -
+   * so "marble" finds one with a Marble pattern or a marble shard.
+   */
+  function customWords(vinyl) {
+    var recipe = vinyl.recipe || {};
+    var ids = [recipe.base];
+    ['patterns', 'shards', 'effects'].forEach(function (slot) {
+      (Array.isArray(recipe[slot]) ? recipe[slot] : []).forEach(function (entry) {
+        ids.push(entry && entry.part);
+      });
+    });
+    return ['custom'].concat(ids.map(function (id) {
+      var part = id && MusicHub.vinylParts.item(id);
+      return part ? part.name : '';
+    })).join(' ');
   }
 
   function card(vinyl) {
     var album = vinyl.album || null;
     var node = el('article', 'release-card vinyl-card');
-    // A wheel exclusive: its turning gold frame and gold style label.
+    // A wheel exclusive: its turning gold frame and gold style label. A
+    // custom record: a dashed accent-purple frame, stamped "Custom".
     if (isExclusive(vinyl)) {
       node.classList.add('vinyl-card--exclusive');
+    } else if (isCustom(vinyl)) {
+      node.classList.add('vinyl-card--custom');
     }
 
     var cover = el('div', 'release-card__cover');
@@ -403,6 +441,12 @@ window.MusicHub = window.MusicHub || {};
       // lettering needs a box of its own, inside the gold frame.
       style.appendChild(el('span', 'vinyl-card__style-name', vinyl.format));
       style.title = vinyl.format;
+      // A custom record's name (given on the Pressing page), stamped beside it.
+      if (isCustom(vinyl)) {
+        style.classList.add('vinyl-card__style--custom');
+        style.title = vinyl.format + ' - a custom vinyl';
+        style.appendChild(el('span', 'vinyl-card__stamp', 'Custom'));
+      }
       cover.appendChild(style);
     }
     node.appendChild(cover);
@@ -518,13 +562,15 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * The style, the album, the artist and the rating; every word typed has to
-   * match one of them - "7" finds the vinyls rated 7, 78 or 97 too.
+   * The style, the album, the artist and the rating - and a custom record's
+   * "custom" and part names; every word typed has to match one of them -
+   * "7" finds the vinyls rated 7, 78 or 97 too.
    */
   function matchesQuery(vinyl) {
     var album = vinyl.album || {};
     // An unrated vinyl's null rating joins as nothing.
-    var haystack = searchable([vinyl.format, album.name, album.artist, ratingOf(vinyl)].join(' '));
+    var haystack = searchable([vinyl.format, album.name, album.artist, ratingOf(vinyl),
+      isCustom(vinyl) ? customWords(vinyl) : ''].join(' '));
     return searchable(query).split(/\s+/).filter(Boolean).every(function (word) {
       return haystack.indexOf(word) !== -1;
     });
@@ -575,13 +621,21 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** "Exclusives" only with one to show - otherwise back to All. */
+  // The filters besides All: which vinyls each shows, and its no-match words.
+  var FILTERS = {
+    exclusive: { test: isExclusive, none: 'No wheel exclusives' },
+    custom: { test: isCustom, none: 'No custom vinyls' },
+  };
+
+  /** "Exclusives" and "Custom" only with one to show - otherwise back to All. */
   function renderFilters(all) {
-    var exclusiveButton = els.filters.querySelector('[data-filter="exclusive"]');
-    exclusiveButton.disabled = !all.some(isExclusive);
-    if (exclusiveButton.disabled && activeFilter === 'exclusive') {
-      activeFilter = 'all';
-    }
+    Object.keys(FILTERS).forEach(function (key) {
+      var button = els.filters.querySelector('[data-filter="' + key + '"]');
+      button.disabled = !all.some(FILTERS[key].test);
+      if (button.disabled && activeFilter === key) {
+        activeFilter = 'all';
+      }
+    });
     Array.prototype.forEach.call(els.filters.querySelectorAll('.filter-button'), function (button) {
       var active = button.getAttribute('data-filter') === activeFilter;
       button.classList.toggle('filter-button--active', active);
@@ -593,8 +647,9 @@ window.MusicHub = window.MusicHub || {};
     var all = MusicHub.wallet.vinyls();
     ratings = loadRatings();
     renderFilters(all);
+    var filter = FILTERS[activeFilter];
     var shown = sortVinyls(all.filter(function (vinyl) {
-      return (activeFilter !== 'exclusive' || isExclusive(vinyl)) && matchesQuery(vinyl);
+      return (!filter || filter.test(vinyl)) && matchesQuery(vinyl);
     }));
     els.grid.textContent = '';
     ratingPills = {};
@@ -602,10 +657,13 @@ window.MusicHub = window.MusicHub || {};
     els.toolbar.hidden = !all.length;
     els.searchClear.hidden = !query;
     els.noMatch.hidden = !all.length || shown.length > 0;
-    els.noMatch.textContent = (activeFilter === 'exclusive' ? 'No wheel exclusives' : 'No vinyls')
+    els.noMatch.textContent = (filter ? filter.none : 'No vinyls')
       + ' match \u201c' + query.trim() + '\u201d.';
-    els.count.textContent = MusicHub.wallet.format(all.length) + ' of '
-      + MusicHub.wallet.format(MusicHub.vinylCatalog.size) + ' collected';
+    // Custom records are no catalog formats: counted on their own.
+    var custom = all.filter(isCustom).length;
+    els.count.textContent = MusicHub.wallet.format(all.length - custom) + ' of '
+      + MusicHub.wallet.format(MusicHub.vinylCatalog.size) + ' collected'
+      + (custom ? ' \u00b7 ' + MusicHub.wallet.format(custom) + ' custom' : '');
     renderSort();
     shownVinyls = shown;
     shown.forEach(function (vinyl) {
@@ -633,7 +691,13 @@ window.MusicHub = window.MusicHub || {};
     pendingRemoval = vinyl;
     var album = vinyl.album;
     var what = album ? album.name + ' by ' + album.artist + ' (' + vinyl.format + ')' : vinyl.format;
-    if (isExclusive(vinyl)) {
+    if (isCustom(vinyl)) {
+      // Pressed on the Pressing page: not destroyed, only taken off its album.
+      els.removeTitle.textContent = 'Remove ' + vinyl.format + ' from your collection?';
+      els.removeText.textContent = 'The record goes back to Your pressings'
+        + (album ? ', and its sleeve (' + album.name + ' by ' + album.artist + ') is torn up' : '')
+        + '. From there it can be renamed and pressed onto any album again.';
+    } else if (isExclusive(vinyl)) {
       // Won on the Daily Spin, not bought: nothing to refund, and it goes
       // back on the wheel (pickExclusive skips only the ones held).
       els.removeTitle.textContent = 'Remove this Wheel Exclusive?';
@@ -655,16 +719,86 @@ window.MusicHub = window.MusicHub || {};
    * Takes a vinyl out of the collection - stored straight away, so leaving
    * mid-tear loses nothing - and tears its card in two, as the Album
    * Suggester tears a dismissed cover (tear.js). The grid closes the gap
-   * once the halves are gone.
+   * once the halves are gone. A custom record goes back to Your pressings
+   * (wallet.removeVinyl) and, before its sleeve tears, leaves it: see
+   * sendHome.
    */
   function removeVinyl(vinyl) {
     var node = cardOf.get(vinyl);
     tearing = true;
     MusicHub.wallet.removeVinyl(vinyl);
-    var torn = node && node.isConnected ? MusicHub.tear.apart(node) : Promise.resolve();
-    torn.then(function () {
+    var torn;
+    if (isCustom(vinyl) && node && node.isConnected && !reducedMotion() && node.animate) {
+      torn = sendHome(node, vinyl).then(function (flyer) {
+        var flown = MusicHub.vinylParts.flyRecord(flyer.node, flyer.rect);
+        // The empty sleeve back in place, for the tear.
+        node.classList.remove('release-card--playing');
+        return Promise.all([MusicHub.tear.apart(node), flown]);
+      });
+    } else {
+      torn = node && node.isConnected ? MusicHub.tear.apart(node) : Promise.resolve();
+    }
+    torn.catch(function (err) {
+      console.warn('Could not show the vinyl leaving', err);
+    }).then(function () {
       tearing = false;
       render();
+    });
+  }
+
+  // A custom record leaving its sleeve: the slide out (the cards' own),
+  // then its label turning back into the Test Pressing one.
+  var SEND_HOME = { slide: 560, label: 320 };
+
+  /**
+   * A custom record going back to Your pressings: it slides out of its
+   * sleeve and its label turns back into the blank Test Pressing label;
+   * then it's lifted off the card into a .press-flyer over the page, for
+   * vinylParts.flyRecord to fly to the Pressing tab. Resolves with
+   * { node, rect } - the flyer and where it starts.
+   */
+  function sendHome(node, vinyl) {
+    var cover = node.querySelector('.release-card__cover');
+    var fresh = !node.record;
+    addRecord(node, cover, vinyl);
+    node.leaving = true;
+    var record = node.record;
+    var disc = record.querySelector('.vinyl__disc');
+    var label = MusicHub.vinyl.testLabel();
+    label.style.opacity = '0';
+    disc.appendChild(label);
+    // Out of its sleeve: a frame after a freshly drawn record is in place,
+    // so it slides rather than appearing already out.
+    var settled = fresh ? new Promise(function (resolve) {
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(resolve);
+      });
+    }) : Promise.resolve();
+    return settled.then(function () {
+      node.classList.add('release-card--playing');
+      MusicHub.vinyl.setPlaying(record, true);
+      return wait(SEND_HOME.slide);
+    }).then(function () {
+      return label.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SEND_HOME.label, easing: 'ease-in-out' }).finished;
+    }).then(function () {
+      label.style.opacity = '1';
+      var rect = record.getBoundingClientRect();
+      var flyer = el('div', 'press-flyer');
+      flyer.setAttribute('aria-hidden', 'true');
+      flyer.style.width = rect.width + 'px';
+      flyer.style.height = rect.height + 'px';
+      flyer.style.transform = 'translate(' + rect.left.toFixed(1) + 'px, ' + rect.top.toFixed(1) + 'px)';
+      var copy = record.cloneNode(true);
+      flyer.appendChild(copy);
+      document.body.appendChild(flyer);
+      record.style.visibility = 'hidden';
+      return { node: flyer, rect: rect };
+    });
+  }
+
+  function wait(ms) {
+    return new Promise(function (resolve) {
+      window.setTimeout(resolve, ms);
     });
   }
 
@@ -1478,14 +1612,13 @@ window.MusicHub = window.MusicHub || {};
     els.artist.textContent = album.artist;
     els.discogs.href = discogsSearchUrl(album);
 
-    var spec = MusicHub.vinyl.describe(vinyl.format);
     var record = renderRecord(vinyl);
     if (playerParts) {
       MusicHub.turntable.silence(playerParts);
       playerParts.root.remove();
     }
     playerParts = MusicHub.turntable.build(record, {
-      glow: MusicHub.vinyl.glowColors(spec).glow,
+      glow: MusicHub.vinyl.glowColorsAny(vinyl).glow,
       powerButton: true,
       trackButtons: true,
       fromEdge: true,
@@ -3159,6 +3292,12 @@ window.MusicHub = window.MusicHub || {};
         : { key: key, dir: 'desc' };
       render();
     });
+    // /collection?filter=custom (the Pressing page's links) or =exclusive
+    // opens on that filter - All when there's none of them.
+    var asked = new URLSearchParams(window.location.search).get('filter');
+    if (asked && Object.prototype.hasOwnProperty.call(FILTERS, asked)) {
+      activeFilter = asked;
+    }
     render();
   });
 

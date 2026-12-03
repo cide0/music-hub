@@ -183,16 +183,28 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
+   * The catalog formats among `vinyls`, as a lookup. A custom record (the
+   * Pressing page's, `custom: true`) is no catalog format whatever it's
+   * called, so one named "Teal" or "Supernova" never holds that record back.
+   */
+  function ownedFormats(vinyls) {
+    var owned = {};
+    vinyls.forEach(function (vinyl) {
+      if (vinyl && vinyl.custom !== true) {
+        owned[vinyl.format] = true;
+      }
+    });
+    return owned;
+  }
+
+  /**
    * A random record not among `vinyls` (the collection so far), or null
    * when it holds them all. `options.cover`: whether the album it's for
    * has cover art - without, picture discs are left out.
    */
   function pick(vinyls, options) {
     var cover = !!(options && options.cover);
-    var owned = {};
-    vinyls.forEach(function (vinyl) {
-      owned[vinyl.format] = true;
-    });
+    var owned = ownedFormats(vinyls);
     var open = FAMILIES.filter(function (family) {
       return !family.wheelOnly && (cover || !family.needsCover);
     }).map(function (family) {
@@ -234,10 +246,7 @@ window.MusicHub = window.MusicHub || {};
    * won but not pressed yet), or null when they're all there.
    */
   function pickExclusive(vinyls) {
-    var owned = {};
-    vinyls.forEach(function (vinyl) {
-      owned[vinyl.format] = true;
-    });
+    var owned = ownedFormats(vinyls);
     var open = EXCLUSIVES.filter(function (exclusive) {
       return !owned[exclusive.format];
     });

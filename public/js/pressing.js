@@ -25,6 +25,13 @@
  * updating the same record. Nothing about that is stored until it's
  * pressed, so the added parts are back on the shelf once it's left - and
  * the stored new-vinyl draft is never touched meanwhile.
+ *
+ * Press onto an album (pressOntoAlbum) picks an album from the album
+ * history (unbox.js pickAlbum) and moves the record, in one write, from
+ * store.pressing.pressings into store.vinyls as a custom record (`custom:
+ * true`, its `pressingId`, recipe and album); the cover drops onto its
+ * label in the onto dialog. Removed from the Collection, it comes back
+ * (wallet.js removeVinyl).
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -1085,12 +1092,17 @@ window.MusicHub = window.MusicHub || {};
     els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy;
   }
 
-  /** A new pressing's id: "p_" and a few random letters, not used yet. */
-  function newPressingId(pressings) {
+  /**
+   * A new pressing's id: "p_" and a few random letters, not used yet - by
+   * Your pressings nor by a custom record on an album (which takes its id
+   * back to Your pressings when it leaves the Collection).
+   */
+  function newPressingId(pressing, state) {
     var id;
     do {
       id = 'p_' + Math.random().toString(36).slice(2, 8);
-    } while (pressings.some(function (record) { return record.id === id; }));
+    } while (pressing.pressings.some(function (record) { return record.id === id; })
+      || state.vinyls.some(function (vinyl) { return vinyl.pressingId === id; }));
     return id;
   }
 
@@ -1171,7 +1183,7 @@ window.MusicHub = window.MusicHub || {};
         record = { id: old.id, name: name, recipe: recipe, pressedAt: old.pressedAt };
         pressing.pressings[index] = record;
       } else {
-        record = { id: newPressingId(pressing.pressings), name: name, recipe: recipe, pressedAt: new Date().toISOString() };
+        record = { id: newPressingId(pressing, state), name: name, recipe: recipe, pressedAt: new Date().toISOString() };
         pressing.pressings.push(record);
         pressing.draft = null;
       }
@@ -1539,20 +1551,199 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
+  /* --------------------------------------------------- onto an album */
+
+  // The cover's drop, in ms: a moment to see the blank label, the fall,
+  // and how long after it lands the result comes in.
+  var ONTO_MS = { before: 350, drop: 640, after: 520 };
+  // How far into the drop the cover touches down (the thunk and the flash).
+  var ONTO_LAND = 0.84;
+  // The album picker is open, or the cover is dropping, for a record.
+  var ontoBusy = false;
+
   /**
-   * STEP 6 HOOK - Press onto an album, from the press's result and from a
-   * Your pressings card, for the pressed record `id` (an entry of
-   * store.pressing.pressings). Step 6 replaces this body with the album
-   * picker (MusicHub.unbox.pickAlbum, with the "Your <name> is pressed for
-   * one of the albums ..." hint), the cover dropping onto the label, and the
-   * record moving from pressing.pressings into store.vinyls (custom: true,
-   * pressingId: id, its album) in one write. Until then it only shows the
-   * record in Your pressings, highlighted - nothing is assigned.
+   * Press onto an album - from the press's result or a Your pressings card
+   * - for the pressed record `id`: the shared album picker (the album
+   * history, newest first, searchable; an empty one points to Albums).
+   * Closed without an album, the record stays in Your pressings. Once one
+   * is picked, in one `store` write, the record leaves Your pressings and
+   * joins the collection like an unboxed one - { format: its name, family:
+   * 'Custom', custom: true, pressingId, recipe, unboxedAt, album, pressedAt }
+   * - and the cover drops onto its blank label (playOnto). A record loaded
+   * into the mold falls back to the new vinyl as it goes (cleanEditing).
    */
   function pressOntoAlbum(id) {
+    if (pressBusy || trading || ontoBusy) {
+      return;
+    }
+    var record = findPressing(id);
+    if (!record) {
+      return;
+    }
+    if (renaming) {
+      finishRename(true);
+    }
     showPanel('pressings');
     renderPressings();
-    highlightCard(id);
+    ontoBusy = true;
+    MusicHub.unbox.pickAlbum({
+      hint: 'Your ' + record.name + ' is pressed for one of the albums in your album history - its cover goes on the sleeve and the record’s label.',
+    }).then(function (album) {
+      if (!album) {
+        ontoBusy = false;
+        highlightCard(id);
+        return;
+      }
+      var entry = null;
+      var done = wallet.updatePressing(function (pressing, state) {
+        var index = pressing.pressings.findIndex(function (stored) {
+          return stored.id === id;
+        });
+        if (index === -1) {
+          return false;
+        }
+        var stored = pressing.pressings.splice(index, 1)[0];
+        entry = {
+          format: String(stored.name || 'Test Pressing'),
+          family: 'Custom',
+          custom: true,
+          pressingId: stored.id,
+          recipe: stored.recipe,
+          unboxedAt: new Date().toISOString(),
+          album: {
+            id: album.id,
+            name: album.name,
+            artist: album.artist,
+            imageUrl: album.imageUrl || null,
+            spotifyUrl: album.spotifyUrl || null,
+          },
+        };
+        // Kept, so the record comes back from the Collection exactly as pressed.
+        if (typeof stored.pressedAt === 'string') {
+          entry.pressedAt = stored.pressedAt;
+        }
+        state.vinyls.push(entry);
+        return true;
+      });
+      if (!done) {
+        ontoBusy = false;
+        status('That record isn’t in Your pressings any more');
+        return;
+      }
+      status(entry.format + ' pressed onto ' + album.name + ' and added to your collection');
+      playOnto(entry);
+    });
+  }
+
+  /** `entry`'s record in the onto dialog: still its blank Test Pressing label. */
+  function resetOnto() {
+    [els.ontoCover, els.ontoFlash, els.ontoRecord].forEach(function (node) {
+      node.getAnimations().forEach(function (animation) {
+        animation.cancel();
+      });
+    });
+    els.ontoCover.style.opacity = '';
+    els.ontoFlash.style.opacity = '';
+    els.ontoResult.hidden = true;
+  }
+
+  /** The record's Test Pressing label swapped for the album's cover (the app's logo without one). */
+  function coverLabel(record, imageUrl) {
+    var old = record.querySelector('.vinyl__label');
+    var label = el('div', 'vinyl__label');
+    if (imageUrl) {
+      label.style.backgroundImage = 'url(' + JSON.stringify(imageUrl) + ')';
+    } else {
+      record.classList.add('vinyl--house');
+    }
+    if (old) {
+      old.replaceWith(label);
+    }
+  }
+
+  /**
+   * The record just pressed onto an album (`entry`, already stored): it
+   * spins in the onto dialog with its blank label, the album's cover drops
+   * onto the label - square, rounding as it falls - with a thunk and a
+   * short flash, and the label is the cover from then on. Then "Added to
+   * collection", the name, the album and View collection (the Collection's
+   * Custom filter). The X is greyed out until it has landed. With reduced
+   * motion, the record shows with its cover straight away.
+   */
+  function playOnto(entry) {
+    var imageUrl = entry.album.imageUrl;
+    resetOnto();
+    els.ontoClose.disabled = true;
+    var colors = vinyl.glowColorsAny(entry);
+    els.ontoDialog.style.setProperty('--record-glow', colors.glow);
+    els.ontoDialog.style.setProperty('--record-accent', colors.accent);
+    els.ontoName.textContent = entry.format;
+    els.ontoAlbum.textContent = entry.album.name + ' — ' + entry.album.artist;
+    els.ontoAlbum.title = els.ontoAlbum.textContent;
+    els.ontoCover.classList.toggle('onto-stage__cover--house', !imageUrl);
+    els.ontoCover.style.backgroundImage = imageUrl ? 'url(' + JSON.stringify(imageUrl) + ')' : '';
+    var record = vinyl.renderCustom(entry.recipe);
+    vinyl.setPlaying(record, true);
+    els.ontoRecord.replaceChildren(record);
+    els.ontoDialog.showModal();
+
+    var run;
+    if (reducedMotion() || !document.body.animate) {
+      coverLabel(record, imageUrl);
+      sound('onto');
+      run = Promise.resolve();
+    } else {
+      run = wait(ONTO_MS.before).then(function () {
+        return dropCover(record, imageUrl);
+      });
+    }
+    run.then(function () {
+      ontoBusy = false;
+      els.ontoClose.disabled = false;
+      els.ontoResult.hidden = false;
+      els.ontoCollection.focus();
+    });
+  }
+
+  /** The cover falling onto the label; resolves a moment after it has landed. */
+  function dropCover(record, imageUrl) {
+    var cover = els.ontoCover;
+    var land = ONTO_MS.drop * ONTO_LAND;
+    animate(cover, [
+      { opacity: 0, transform: 'translateY(-160%) scale(2.5) rotate(-16deg)', borderRadius: '6%' },
+      { opacity: 1, offset: 0.22 },
+      { opacity: 1, transform: 'translateY(0) scale(1.08) rotate(0deg)', borderRadius: '50%', offset: ONTO_LAND },
+      { opacity: 1, transform: 'none', borderRadius: '50%' },
+    ], { duration: ONTO_MS.drop, easing: 'cubic-bezier(0.5, 0, 0.8, 0.4)' });
+    return wait(land).then(function () {
+      sound('onto');
+      animate(els.ontoFlash, [
+        { opacity: 1, transform: 'scale(0.7)' },
+        { opacity: 0.85, transform: 'scale(1.8)', offset: 0.35 },
+        { opacity: 0, transform: 'scale(2.6)' },
+      ], { duration: 520, easing: 'ease-out', fill: 'none' });
+      animate(els.ontoRecord, [
+        { transform: 'scale(1)' },
+        { transform: 'scale(0.95)', offset: 0.35 },
+        { transform: 'scale(1)' },
+      ], { duration: 320, easing: 'ease-out', fill: 'none' });
+      return wait(ONTO_MS.drop - land);
+    }).then(function () {
+      // The label is the cover now, turning with the record.
+      coverLabel(record, imageUrl);
+      return animate(cover, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' });
+    }).then(function () {
+      return wait(ONTO_MS.after);
+    });
+  }
+
+  /** Closes the onto dialog once the cover has landed (the X, Escape, a click outside). */
+  function closeOnto() {
+    if (ontoBusy || !els.ontoDialog.open) {
+      return;
+    }
+    vinyl.setPlaying(els.ontoRecord, false);
+    els.ontoDialog.close();
   }
 
   /** Press onto an album from the press's result: the dialog closes first (no flight). */
@@ -2987,6 +3178,16 @@ window.MusicHub = window.MusicHub || {};
       }
     });
     els.pressOnto.addEventListener('click', pressResultOnto);
+    // The onto dialog: nothing closes it while the cover drops.
+    els.ontoDialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      closeOnto();
+    });
+    els.ontoDialog.addEventListener('close', function () {
+      resetOnto();
+      els.ontoRecord.replaceChildren();
+      els.tabPressings.focus({ preventScroll: true });
+    });
 
     els.pressingsList.addEventListener('click', onPressingsClick);
     els.pressingsList.addEventListener('keydown', function (event) {
@@ -3127,6 +3328,9 @@ window.MusicHub = window.MusicHub || {};
       ['pressSteamLeft', 'press-steam-left'], ['pressSteamRight', 'press-steam-right'], ['pressNeedle', 'press-needle'],
       ['pressResult', 'press-result'], ['pressEyebrow', 'press-eyebrow'], ['pressName', 'press-name'],
       ['pressMeta', 'press-meta'], ['pressKeep', 'press-keep'], ['pressOnto', 'press-onto'],
+      ['ontoDialog', 'onto-dialog'], ['ontoClose', 'onto-close'], ['ontoRecord', 'onto-record'],
+      ['ontoCover', 'onto-cover'], ['ontoFlash', 'onto-flash'], ['ontoResult', 'onto-result'],
+      ['ontoName', 'onto-name'], ['ontoAlbum', 'onto-album'], ['ontoCollection', 'onto-collection'],
     ].forEach(function (pair) {
       els[pair[0]] = document.getElementById(pair[1]);
     });
@@ -3156,7 +3360,6 @@ window.MusicHub = window.MusicHub || {};
     renderAll();
   });
 
-  // For step 6 (pressing onto an album) to build on.
   MusicHub.pressing = {
     PRESS_PRICE: PRESS_PRICE,
     draft: function () {
@@ -3165,7 +3368,7 @@ window.MusicHub = window.MusicHub || {};
     render: function () {
       renderAll();
     },
-    // STEP 6 HOOK (see pressOntoAlbum).
+    // Press onto an album: the album picker for the pressed record `id`, then into the Collection.
     pressOntoAlbum: function (id) {
       pressOntoAlbum(id);
     },

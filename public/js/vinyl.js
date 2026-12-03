@@ -6551,6 +6551,11 @@ window.MusicHub = window.MusicHub || {};
     renderAny: renderAny,
     backdropAny: backdropAny,
     renderPart: renderPart,
+    // The blank Test Pressing label on its own (a custom record leaving
+    // its album: the Collection lays it over the cover's label).
+    testLabel: function () {
+      return testPressingLabel(false);
+    },
     glowColorsAny: glowColorsAny,
     isCustom: isCustom,
     setPlaying: setPlaying,
