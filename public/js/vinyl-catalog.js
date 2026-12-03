@@ -3,7 +3,7 @@
  * text that vinyl.js draws ("Oxblood & Cream Marble"), and the random pick
  * of one the collection doesn't have yet - plus the Daily Spin's forty wheel
  * exclusives, which only the wheel ever hands out. Used by the Store (to
- * unbox), the Daily Spin and the Collection (for "12 of 2,823 collected").
+ * unbox), the Daily Spin and the Collection (for "12 of 12,287 collected").
  */
 window.MusicHub = window.MusicHub || {};
 
@@ -17,20 +17,33 @@ window.MusicHub = window.MusicHub || {};
     gold: 'Gold', bronze: 'Bronze', red: 'Red', oxblood: 'Oxblood', orange: 'Orange',
     yellow: 'Yellow', green: 'Green', lime: 'Lime', mint: 'Mint', olive: 'Olive',
     teal: 'Teal', blue: 'Blue', navy: 'Navy', sky: 'Baby Blue', purple: 'Purple',
-    lilac: 'Lilac', pink: 'Pink', magenta: 'Magenta', brown: 'Brown', clear: 'Clear',
+    lilac: 'Lilac', pink: 'Pink', magenta: 'Magenta', brown: 'Brown',
+    coral: 'Coral', peach: 'Peach', amber: 'Amber', butter: 'Butter', rust: 'Rust',
+    rosegold: 'Rose Gold', tan: 'Tan', forest: 'Forest Green', emerald: 'Emerald', sage: 'Sage',
+    turquoise: 'Turquoise', petrol: 'Petrol', cobalt: 'Cobalt', periwinkle: 'Periwinkle',
+    indigo: 'Indigo', plum: 'Plum', hotpink: 'Hot Pink', rose: 'Dusty Rose', charcoal: 'Charcoal',
+    clear: 'Clear', cokebottle: 'Coke Bottle Clear',
   };
+  // Only ever see-through, so neither solid nor one of a pair.
+  var SEE_THROUGH = ['clear', 'cokebottle'];
   var SOLID = Object.keys(COLOR_NAMES).filter(function (color) {
-    return color !== 'clear';
+    return SEE_THROUGH.indexOf(color) === -1;
   });
-  var TINTS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'magenta', 'sky', 'oxblood', 'lime'];
+  var NEW_COLORS = ['coral', 'peach', 'amber', 'butter', 'rust', 'rosegold', 'tan', 'forest', 'emerald', 'sage',
+    'turquoise', 'petrol', 'cobalt', 'periwinkle', 'indigo', 'plum', 'hotpink', 'rose', 'charcoal'];
+  var TINTS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'magenta', 'sky', 'oxblood', 'lime',
+    'amber', 'emerald', 'turquoise', 'cobalt', 'hotpink', 'rose', 'plum', 'coral', 'petrol', 'periwinkle'];
   var PAIRS = ['black', 'white', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'navy', 'purple',
-    'pink', 'magenta', 'gold', 'silver', 'cream', 'sky', 'mint', 'lilac', 'oxblood', 'clear'];
-  var DARK = ['black', 'navy', 'purple', 'oxblood'];
-  var WAX = ['orange', 'red', 'yellow', 'lime', 'pink', 'teal', 'sky', 'mint'];
+    'pink', 'magenta', 'gold', 'silver', 'cream', 'sky', 'mint', 'lilac', 'oxblood', 'clear'].concat(NEW_COLORS);
+  var DARK = ['black', 'navy', 'purple', 'oxblood', 'plum', 'indigo', 'charcoal', 'forest'];
+  var WAX = ['orange', 'red', 'yellow', 'lime', 'pink', 'teal', 'sky', 'mint',
+    'coral', 'amber', 'turquoise', 'hotpink', 'peach', 'butter'];
   // Not gold or silver, which would add brushed metal over them.
-  var LIQUIDS = ['blue', 'teal', 'pink', 'purple', 'red', 'green', 'orange', 'yellow', 'magenta', 'sky'];
-  var PEARLS = ['white', 'cream', 'pink', 'lilac', 'sky', 'mint', 'blue', 'purple', 'navy', 'black', 'teal', 'red'];
-  var NEONS = ['pink', 'lime', 'yellow', 'orange', 'magenta', 'blue', 'purple', 'teal'];
+  var LIQUIDS = ['blue', 'teal', 'pink', 'purple', 'red', 'green', 'orange', 'yellow', 'magenta', 'sky',
+    'coral', 'turquoise', 'cobalt', 'emerald', 'hotpink', 'amber', 'plum'];
+  var PEARLS = ['white', 'cream', 'pink', 'lilac', 'sky', 'mint', 'blue', 'purple', 'navy', 'black', 'teal', 'red',
+    'rose', 'coral', 'peach', 'turquoise', 'plum', 'emerald', 'periwinkle', 'butter'];
+  var NEONS = ['pink', 'lime', 'yellow', 'orange', 'magenta', 'blue', 'purple', 'teal', 'coral', 'turquoise', 'amber'];
 
   function name(color) {
     return COLOR_NAMES[color];
@@ -58,11 +71,13 @@ window.MusicHub = window.MusicHub || {};
    */
   var FAMILIES = [
     { name: 'Solid', weight: 8, formats: SOLID.map(name) },
-    { name: 'Translucent', weight: 8, formats: TINTS.map(function (c) { return name(c) + ' Translucent'; }).concat('Clear') },
-    // Not gold, silver or bronze: plain, those are metallic already.
-    { name: 'Metallic', weight: 5, formats: ['red', 'blue', 'purple', 'pink', 'green', 'teal', 'black', 'magenta', 'orange', 'navy'].map(function (c) { return name(c) + ' Metallic'; }) },
-    { name: 'Glitter', weight: 6, formats: ['black', 'clear', 'purple', 'navy', 'pink', 'red', 'teal', 'white'].reduce(function (out, c) {
-      return out.concat(name(c) + ' With Gold Glitter', name(c) + ' With Silver Glitter');
+    { name: 'Translucent', weight: 8, formats: TINTS.map(function (c) { return name(c) + ' Translucent'; }).concat('Clear', 'Coke Bottle Clear') },
+    // Not gold, silver, bronze or rose gold: plain, those are metallic already.
+    { name: 'Metallic', weight: 5, formats: ['red', 'blue', 'purple', 'pink', 'green', 'teal', 'black', 'magenta', 'orange', 'navy',
+      'emerald', 'cobalt', 'hotpink', 'turquoise', 'plum', 'charcoal', 'coral', 'indigo'].map(function (c) { return name(c) + ' Metallic'; }) },
+    { name: 'Glitter', weight: 6, formats: ['black', 'clear', 'purple', 'navy', 'pink', 'red', 'teal', 'white',
+      'emerald', 'cobalt', 'plum', 'charcoal'].reduce(function (out, c) {
+      return out.concat(name(c) + ' With Gold Glitter', name(c) + ' With Silver Glitter', name(c) + ' With Rose Gold Glitter');
     }, []) },
     { name: 'Marble', weight: 9, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Marble'; }) },
     { name: 'Swirl', weight: 9, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Swirl'; }) },
@@ -74,22 +89,26 @@ window.MusicHub = window.MusicHub || {};
     { name: 'Colour In Colour', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' In ' + b; }) },
     { name: 'Pearlescent', weight: 4, formats: PEARLS.map(function (c) { return name(c) + ' Pearl'; }) },
     { name: 'Neon', weight: 3, formats: NEONS.map(function (c) { return 'Neon ' + name(c); }) },
-    { name: 'Smoke', weight: 4, formats: ['Smoke'].concat(['blue', 'purple', 'red', 'green', 'teal', 'orange', 'pink', 'navy'].map(function (c) { return name(c) + ' Smoke'; })) },
+    { name: 'Smoke', weight: 4, formats: ['Smoke'].concat(['blue', 'purple', 'red', 'green', 'teal', 'orange', 'pink', 'navy',
+      'emerald', 'cobalt', 'plum', 'amber', 'charcoal'].map(function (c) { return name(c) + ' Smoke'; })) },
     { name: 'Lava Lamp', weight: 3, formats: ['Lava'].concat(TINTS.map(function (c) { return name(c) + ' Lava'; }), DARK.reduce(function (out, lamp) {
       return out.concat(WAX.map(function (wax) { return name(lamp) + ' & ' + name(wax) + ' Lava'; }));
     }, [])) },
-    { name: 'Peppermint', weight: 3, formats: ['Peppermint'].concat(['green', 'blue', 'purple', 'pink', 'orange', 'teal', 'magenta'].map(function (c) { return name(c) + ' Peppermint'; })) },
-    { name: 'Galaxy', weight: 2, formats: ['Galaxy', 'Purple & Black Galaxy', 'Navy & Purple Galaxy', 'Black & Blue Galaxy', 'Navy & Pink Galaxy', 'Black & Teal Galaxy'] },
+    { name: 'Peppermint', weight: 3, formats: ['Peppermint'].concat(['green', 'blue', 'purple', 'pink', 'orange', 'teal', 'magenta',
+      'emerald', 'cobalt', 'hotpink', 'coral', 'turquoise'].map(function (c) { return name(c) + ' Peppermint'; })) },
+    { name: 'Galaxy', weight: 2, formats: ['Galaxy', 'Purple & Black Galaxy', 'Navy & Purple Galaxy', 'Black & Blue Galaxy', 'Navy & Pink Galaxy', 'Black & Teal Galaxy',
+      'Indigo & Plum Galaxy', 'Plum & Hot Pink Galaxy', 'Charcoal & Turquoise Galaxy', 'Cobalt & Periwinkle Galaxy'] },
     // Clear records with a sealed pocket of liquid (or sand) round the label.
     { name: 'Liquid Filled', weight: 2, formats: ['Liquid Filled', 'Snow Globe Liquid Filled', 'Sand Filled', 'Water & Sand Filled']
       .concat(LIQUIDS.map(function (c) { return name(c) + ' Liquid Filled'; }))
-      .concat(['blue', 'pink', 'purple', 'teal', 'red', 'green'].map(function (c) { return name(c) + ' Liquid Filled With Glitter'; }))
-      .concat(['black', 'white', 'pink'].map(function (c) { return name(c) + ' Sand Filled'; }))
+      .concat(['blue', 'pink', 'purple', 'teal', 'red', 'green', 'turquoise', 'hotpink', 'cobalt'].map(function (c) { return name(c) + ' Liquid Filled With Glitter'; }))
+      .concat(['black', 'white', 'pink', 'tan', 'rose'].map(function (c) { return name(c) + ' Sand Filled'; }))
       .concat([['black', 'red'], ['black', 'orange'], ['white', 'blue'], ['purple', 'pink']].map(function (pair) {
         return name(pair[0]) + ' With ' + name(pair[1]) + ' Liquid Fill';
       })) },
     { name: 'Rainbow', weight: 2, formats: ['Rainbow', 'Rainbow Swirl', 'Rainbow Splatter', 'Rainbow Stripe', 'Rainbow Marble', 'Rainbow Smash', 'Rainbow Lava', 'Rainbow Starburst', 'White With Rainbow Splatter', 'Black With Rainbow Splatter', 'Clear With Rainbow Splatter'] },
-    { name: 'Zoetrope', weight: 1, formats: ['Zoetrope', 'White Zoetrope', 'Navy Zoetrope', 'Purple Zoetrope', 'Oxblood Zoetrope', 'Teal Zoetrope'] },
+    { name: 'Zoetrope', weight: 1, formats: ['Zoetrope', 'White Zoetrope', 'Navy Zoetrope', 'Purple Zoetrope', 'Oxblood Zoetrope', 'Teal Zoetrope',
+      'Charcoal Zoetrope', 'Cobalt Zoetrope', 'Emerald Zoetrope', 'Plum Zoetrope'] },
     { name: 'Glow In The Dark', weight: 1, formats: ['Glow In The Dark'] },
     // The album's cover printed across the whole record. Not "With Gold
     // Glitter": vinyl.js would make that brushed metal as well.

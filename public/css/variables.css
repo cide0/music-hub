@@ -85,7 +85,30 @@
   --vinyl-pink: #F38DB2;
   --vinyl-magenta: #D6247F;
   --vinyl-brown: #6B4226;
+  --vinyl-coral: #FF6F61;
+  --vinyl-peach: #FFB38A;
+  --vinyl-amber: #F0A202;
+  --vinyl-butter: #F7E7A1;
+  --vinyl-rust: #9E3B1B;
+  --vinyl-rosegold: #E3A99A;
+  --vinyl-tan: #C8A27A;
+  --vinyl-forest: #1F4D2E;
+  --vinyl-emerald: #009B77;
+  --vinyl-sage: #9CAF88;
+  --vinyl-turquoise: #30D5C8;
+  --vinyl-petrol: #0E5E6F;
+  --vinyl-cobalt: #0047AB;
+  --vinyl-periwinkle: #8F9BFF;
+  --vinyl-indigo: #3B2F8F;
+  --vinyl-plum: #5B2A4E;
+  --vinyl-hotpink: #FF3EA5;
+  /* Dusty Rose. */
+  --vinyl-rose: #C9898F;
+  --vinyl-charcoal: #3A3D42;
   --vinyl-clear: #DCE7EC;
+  /* "Coke Bottle Clear": the pale green of old glass bottles, only ever
+     drawn see-through, like clear. */
+  --vinyl-cokebottle: #9FDCB4;
   --vinyl-glow: #C9FF9C;
   /* "Black Ice": see-through black. */
   --vinyl-ice: color-mix(in srgb, var(--vinyl-black) 72%, transparent);

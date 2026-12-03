@@ -18,35 +18,44 @@ window.MusicHub = window.MusicHub || {};
   // blanked out before the next one is tried, so "baby blue" is taken whole
   // instead of also counting as "blue".
   var COLOR_WORDS = [
-    ['glow in the dark', 'glow'], ['coke bottle', 'clear'],
+    ['glow in the dark', 'glow'],
+    // Coke Bottle Clear is a colour of its own, not also clear (or green).
+    ['coke bottle clear', 'cokebottle'], ['coke bottle green', 'cokebottle'], ['coke bottle', 'cokebottle'],
     // See-through black, not plain black.
     ['black ice', 'ice'],
+    ['rose gold', 'rosegold'], ['dusty rose', 'rose'], ['dusty pink', 'rose'],
     ['baby blue', 'sky'], ['light blue', 'sky'], ['sky blue', 'sky'], ['powder blue', 'sky'],
-    ['ice blue', 'sky'], ['royal blue', 'blue'], ['electric blue', 'blue'], ['sea blue', 'teal'],
-    ['sea foam', 'mint'], ['seafoam', 'mint'], ['neon green', 'lime'], ['forest green', 'green'],
-    ['army green', 'olive'], ['baby pink', 'pink'], ['hot pink', 'magenta'], ['bubblegum', 'pink'],
+    ['ice blue', 'sky'], ['royal blue', 'cobalt'], ['electric blue', 'cobalt'], ['cobalt blue', 'cobalt'],
+    ['sapphire blue', 'cobalt'], ['cornflower blue', 'periwinkle'], ['petrol blue', 'petrol'],
+    ['sea blue', 'teal'], ['dark teal', 'petrol'],
+    ['sea foam', 'mint'], ['seafoam', 'mint'], ['neon green', 'lime'], ['forest green', 'forest'],
+    ['bottle green', 'forest'], ['emerald green', 'emerald'], ['jade green', 'emerald'], ['sage green', 'sage'],
+    ['army green', 'olive'], ['baby pink', 'pink'], ['hot pink', 'hotpink'], ['bubblegum', 'pink'],
+    ['burnt orange', 'rust'], ['pale yellow', 'butter'],
     ['black', 'black'], ['jet', 'black'], ['ebony', 'black'], ['onyx', 'black'],
     ['white', 'white'], ['milky', 'white'], ['ivory', 'cream'], ['cream', 'cream'], ['bone', 'cream'],
     ['beige', 'cream'], ['sand', 'cream'], ['eggshell', 'cream'],
-    ['grey', 'grey'], ['gray', 'grey'], ['charcoal', 'grey'], ['slate', 'grey'],
+    ['grey', 'grey'], ['gray', 'grey'], ['charcoal', 'charcoal'], ['slate', 'charcoal'], ['graphite', 'charcoal'],
     ['smoke', 'grey'], ['smokey', 'grey'], ['smoky', 'grey'],
     ['silver', 'silver'], ['chrome', 'silver'], ['platinum', 'silver'],
-    ['gold', 'gold'], ['golden', 'gold'], ['amber', 'gold'], ['honey', 'gold'], ['mustard', 'gold'],
-    ['bronze', 'bronze'], ['copper', 'bronze'], ['rust', 'bronze'],
+    ['gold', 'gold'], ['golden', 'gold'], ['amber', 'amber'], ['honey', 'amber'], ['mustard', 'gold'],
+    ['bronze', 'bronze'], ['copper', 'bronze'], ['rust', 'rust'],
     ['oxblood', 'oxblood'], ['burgundy', 'oxblood'], ['maroon', 'oxblood'], ['wine', 'oxblood'],
     ['red', 'red'], ['cherry', 'red'], ['ruby', 'red'], ['scarlet', 'red'], ['crimson', 'red'], ['blood', 'red'],
-    ['orange', 'orange'], ['tangerine', 'orange'], ['peach', 'orange'], ['coral', 'orange'], ['apricot', 'orange'],
-    ['yellow', 'yellow'], ['lemon', 'yellow'], ['canary', 'yellow'], ['banana', 'yellow'],
-    ['green', 'green'], ['emerald', 'green'], ['jade', 'green'], ['lime', 'lime'], ['mint', 'mint'],
+    ['orange', 'orange'], ['tangerine', 'orange'], ['peach', 'peach'], ['apricot', 'peach'], ['coral', 'coral'],
+    ['yellow', 'yellow'], ['lemon', 'yellow'], ['canary', 'yellow'], ['banana', 'yellow'], ['butter', 'butter'],
+    ['green', 'green'], ['emerald', 'emerald'], ['jade', 'emerald'], ['sage', 'sage'], ['lime', 'lime'], ['mint', 'mint'],
     ['olive', 'olive'], ['khaki', 'olive'],
-    ['teal', 'teal'], ['turquoise', 'teal'], ['aqua', 'teal'], ['cyan', 'teal'],
-    ['blue', 'blue'], ['cobalt', 'blue'], ['sapphire', 'blue'],
-    ['navy', 'navy'], ['midnight', 'navy'], ['indigo', 'navy'],
-    ['purple', 'purple'], ['violet', 'purple'], ['grape', 'purple'], ['plum', 'purple'], ['eggplant', 'purple'],
+    ['teal', 'teal'], ['turquoise', 'turquoise'], ['aqua', 'turquoise'], ['cyan', 'turquoise'], ['petrol', 'petrol'],
+    ['blue', 'blue'], ['cobalt', 'cobalt'], ['sapphire', 'cobalt'],
+    ['periwinkle', 'periwinkle'], ['cornflower', 'periwinkle'],
+    ['navy', 'navy'], ['midnight', 'navy'], ['indigo', 'indigo'],
+    ['purple', 'purple'], ['violet', 'purple'], ['grape', 'purple'],
+    ['plum', 'plum'], ['eggplant', 'plum'], ['aubergine', 'plum'],
     ['lilac', 'lilac'], ['lavender', 'lilac'], ['orchid', 'lilac'],
-    ['pink', 'pink'], ['rose', 'pink'], ['blush', 'pink'], ['magenta', 'magenta'], ['fuchsia', 'magenta'],
-    ['brown', 'brown'], ['chocolate', 'brown'], ['coffee', 'brown'], ['espresso', 'brown'], ['caramel', 'brown'],
-    ['tortoiseshell', 'brown'], ['tan', 'brown'],
+    ['pink', 'pink'], ['rose', 'rose'], ['blush', 'rose'], ['magenta', 'magenta'], ['fuchsia', 'magenta'],
+    ['brown', 'brown'], ['chocolate', 'brown'], ['coffee', 'brown'], ['espresso', 'brown'],
+    ['tortoiseshell', 'brown'], ['tan', 'tan'], ['camel', 'tan'], ['caramel', 'tan'],
     ['clear', 'clear'], ['crystal', 'clear'],
   ];
 
@@ -148,12 +157,15 @@ window.MusicHub = window.MusicHub || {};
   // What a liquid-filled record is filled with besides liquid.
   var SAND = /\bsand\b/;
   var WET = /liquid|water|snow globe/;
-  var SHINY = ['gold', 'silver', 'bronze'];
+  var SHINY = ['gold', 'silver', 'bronze', 'rosegold'];
   // "Rainbow Swirl", "Multicolour Splatter": the whole spectrum, in order.
   var RAINBOW = /rainbow|multi[- ]?colou?r|spectrum|\bprism/;
   var SPECTRUM = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+  // Colours that are only ever see-through, whatever the words round them.
+  var SEE_THROUGH = ['clear', 'cokebottle'];
   // Base colours too pale for pale figures on top.
-  var LIGHT_COLORS = ['white', 'cream', 'clear', 'yellow', 'gold', 'silver', 'mint', 'sky', 'lilac', 'pink', 'lime', 'glow'];
+  var LIGHT_COLORS = ['white', 'cream', 'clear', 'cokebottle', 'yellow', 'gold', 'silver', 'mint', 'sky', 'lilac', 'pink',
+    'lime', 'glow', 'peach', 'butter', 'sage', 'tan', 'periwinkle', 'rose', 'rosegold', 'turquoise'];
 
   function token(name) {
     return 'var(--vinyl-' + name + ')';
@@ -234,6 +246,26 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
+  // The one or two words before "glitter" ("With Gold Glitter", "Plum With
+  // Rose Gold Glitter").
+  var GLITTER_COLOR = /\b(?:([a-z]+) )?([a-z]+) glitter/;
+
+  /**
+   * The glitter's colour out of a GLITTER_COLOR match, and the words naming
+   * it: both words when together they're one colour of their own ("rose
+   * gold", "hot pink"), else the last one. Null when they name no colour.
+   */
+  function glitterColorOf(match) {
+    var last = findColors(match[2]);
+    if (match[1]) {
+      var both = findColors(match[1] + ' ' + match[2]);
+      if (both.length === 1 && both[0] !== last[0]) {
+        return { color: both[0], phrase: match[1] + ' ' + match[2] };
+      }
+    }
+    return last.length ? { color: last[0], phrase: match[2] } : null;
+  }
+
   /**
    * What a format says about the record, e.g. for "Vinyl, LP, Black & White
    * Swirl": { pattern: 'swirl', colors: ['black', 'white'], ... }.
@@ -248,15 +280,13 @@ window.MusicHub = window.MusicHub || {};
     // "... With Gold Glitter": gold is the glitter, not the record - unless
     // it's the only colour named ("Gold Glitter").
     var glitterColor = null;
-    var glitterMatch = /\b([a-z]+) glitter/.exec(plain) || /\b([a-z]+) glitter/.exec(text);
-    if (glitterMatch) {
-      var named = findColors(glitterMatch[1]);
-      if (named.length) {
-        glitterColor = named[0];
-        var withoutGlitter = plain.replace(glitterMatch[0], ' glitter');
-        if (findColors(withoutGlitter).length) {
-          plain = withoutGlitter;
-        }
+    var glitterMatch = GLITTER_COLOR.exec(plain) || GLITTER_COLOR.exec(text);
+    var glitter = glitterMatch && glitterColorOf(glitterMatch);
+    if (glitter) {
+      glitterColor = glitter.color;
+      var withoutGlitter = plain.replace(glitter.phrase + ' glitter', ' glitter');
+      if (findColors(withoutGlitter).length) {
+        plain = withoutGlitter;
       }
     }
 
@@ -295,7 +325,7 @@ window.MusicHub = window.MusicHub || {};
     var named = colors.length > 0;
     // A liquid-filled record is clear round its pocket unless it names the
     // record's colour as well as the filling's ("Red w/ Black Liquid Fill").
-    var translucent = TRANSLUCENT.test(text) || (pattern === 'liquid' && (colors.length < 2 || colors[0] === 'clear'));
+    var translucent = TRANSLUCENT.test(text) || (pattern === 'liquid' && (colors.length < 2 || SEE_THROUGH.indexOf(colors[0]) !== -1));
     if (!colors.length) {
       colors = [glow ? 'glow' : translucent ? 'clear' : METALLIC.test(text) ? 'silver' : pearl ? 'white' : 'black'];
     }
@@ -5234,7 +5264,7 @@ window.MusicHub = window.MusicHub || {};
   function drawingFor(spec, imageUrl, random, animate) {
     var colors = spec.colors.map(function (name) {
       var color = token(name);
-      if (name === 'clear') {
+      if (SEE_THROUGH.indexOf(name) !== -1) {
         return seeThrough(color, 55);
       }
       return spec.tinted ? seeThrough(color, 72) : color;
