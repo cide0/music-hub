@@ -9407,20 +9407,20 @@ button.turntable__power:focus-visible {
   font-size: 0.9375rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+  /* As the track count's (.player__count). */
+  line-height: 1.4;
 }
 
 .player__saved-count[hidden] {
   display: none;
 }
 
+/* No stroke: filled only, the heart spans the same rows as the digits. */
 .player__saved-count-heart {
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
   fill: var(--color-accent);
-  stroke: var(--color-accent);
-  stroke-width: 2;
 }
 
 .player__count-wrap[hidden] {
@@ -9440,7 +9440,10 @@ button.turntable__power:focus-visible {
   font-size: 0.9375rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+  /* A whole-pixel line (21px): the pill is 31px tall, and the digits (11px,
+     centred in Inter's line) get as many rows above them as below - at 1.5
+     the pill was 32.5px and they sat half a pixel high. */
+  line-height: 1.4;
   cursor: default;
 }
 
