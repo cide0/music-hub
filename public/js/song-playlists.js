@@ -41,6 +41,9 @@ window.MusicHub = window.MusicHub || {};
 
   // Song URI -> the playlist ids it went on, for the album playing now.
   var memory = {};
+  // Counts the albums: a change still going when the album comes off
+  // (forget) remembers nothing for the next one.
+  var generation = 0;
 
   /** The playlist ids a song (its Spotify URI) is on, as far as the app knows. */
   function playlistsOf(uri) {
@@ -68,6 +71,7 @@ window.MusicHub = window.MusicHub || {};
   /** The album is off the turntable: every song is a + again. */
   function forget() {
     memory = {};
+    generation += 1;
   }
 
   /** Every playlist a song can go on: Liked Songs first, then the stored list (playlists.js). */
@@ -307,20 +311,23 @@ window.MusicHub = window.MusicHub || {};
     var failed = [];
     var firstError = null;
     var chain = Promise.resolve();
+    var album = generation;
 
     function step(id, adding) {
       chain = chain.then(function () {
         return (adding ? addOne : removeOne)(uri, id).then(function (rotated) {
-          var removed = (rotated && rotated.removed) || [];
-          removed.forEach(function (gone) {
-            remember(gone, playlistsOf(gone).filter(function (known) {
+          if (album === generation) {
+            var removed = (rotated && rotated.removed) || [];
+            removed.forEach(function (gone) {
+              remember(gone, playlistsOf(gone).filter(function (known) {
+                return known !== id;
+              }));
+            });
+            var ids = playlistsOf(uri).filter(function (known) {
               return known !== id;
-            }));
-          });
-          var ids = playlistsOf(uri).filter(function (known) {
-            return known !== id;
-          });
-          remember(uri, adding ? ids.concat(id) : ids);
+            });
+            remember(uri, adding ? ids.concat(id) : ids);
+          }
           if (id !== LIKED_ID) {
             MusicHub.playlists.adjustTrackCount(id, adding ? 1 - ((rotated && rotated.removedCount) || 0) : -1);
           }
