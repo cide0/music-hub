@@ -5107,6 +5107,70 @@ textarea.text-input {
   transform-origin: 100px 100px;
 }
 
+/* A custom record's parts (vinyl.js renderCustom): each pattern and shard
+   a layer the size of the disc, turned by its angle, its drawing on a
+   surface as big as .vinyl__surface. A shard is cut to its shape
+   (clip-path) with a seam along its breaks. */
+.vinyl__part,
+.vinyl__shard {
+  position: absolute;
+  inset: 0;
+}
+
+.vinyl__layer {
+  position: absolute;
+  inset: -8%;
+}
+
+.vinyl__seam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* A shard on its own (vinyl.js renderPart): just the piece, its shadow
+   following its broken shape, nothing where the label would be. */
+.vinyl--alone .vinyl__disc {
+  box-shadow: none;
+  filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--color-black) 55%, transparent));
+}
+
+.vinyl--alone .vinyl__shard {
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+}
+
+/* The blank white label of a record not pressed onto an album yet. */
+.vinyl__label--test {
+  background: var(--vinyl-white);
+}
+
+.vinyl__label-print {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+}
+
+/* A custom record's backdrop (vinyl.js backdropCustom): its layers on a
+   square covering the box, so the shards keep their shape. */
+.vinyl-backdrop__pattern--custom {
+  container-type: size;
+  overflow: hidden;
+}
+
+.vinyl-backdrop__stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, 100cqh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+
 /* Neon: a glow round the record in its own colour (--vinyl-neon, set by
    vinyl.js), buzzing now and then like a neon tube. */
 .vinyl--neon::before {

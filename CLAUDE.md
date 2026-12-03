@@ -107,9 +107,16 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      in memory only, forgotten on "Back to collection";
                      and the rotation playlists, which drop their oldest
                      songs past the limit set in Settings),
-                     vinyl.js (Discogs format -> CSS-drawn record),
+                     vinyl.js (Discogs format -> CSS-drawn record; also
+                     the Pressing page's custom records from a recipe of
+                     part ids - renderCustom / backdropCustom, renderPart
+                     for one part, renderAny / backdropAny for any stored
+                     record),
                      vinyl-catalog.js (the Store's mystery vinyls + the
-                     wheel exclusives), sfx.js (synthesised sounds),
+                     wheel exclusives), vinyl-parts.js (the Pressing
+                     parts catalog: 700 bases/patterns/effects + 3,000
+                     shards, their ids and names, roll(); every page,
+                     after vinyl-catalog.js), sfx.js (synthesised sounds),
                      rating-dialog.js (the Edit rating modal: Albums'
                      history pen + the Collection's rating pill; only
                      Albums also asks owned on vinyl / CD - the entry's

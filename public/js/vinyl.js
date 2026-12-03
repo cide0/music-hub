@@ -5909,10 +5909,650 @@ window.MusicHub = window.MusicHub || {};
     };
   }
 
+  /* ------------------------------------------------- custom records */
+
+  /*
+   * The Pressing page's custom records: a recipe of parts (see
+   * vinyl-parts.js for the ids and the recipe's shape), each drawn from its
+   * id alone with the drawings above - a base, then patterns over
+   * transparency, broken shards of catalog records, and effects - all
+   * stacked inside one disc.
+   */
+  var STANDARD_BLACK = 'base:standard:black';
+  // Every colour key a part id can name.
+  var COLOR_KEYS = COLOR_WORDS.map(function (entry) {
+    return entry[1];
+  });
+  // Pattern parts that move, as their catalog records do.
+  var MOVING_PATTERNS = ['smash', 'burst', 'peppermint', 'lava'];
+  // A pattern or effect preview in one of these goes on a white record.
+  var DARK_PREVIEW = ['black', 'charcoal', 'navy', 'indigo', 'plum', 'oxblood', 'forest', 'brown', 'petrol'];
+  // Shard outlines, in % of the disc: the record runs from the label (17
+  // out) to the rim (50). Inner ends hide under the label, outer ones run
+  // past the rim, where the disc's round edge cuts them.
+  var SHARD_IN = 10;
+  var SHARD_OUT = 53;
+  var SHARD_BAND = 33.5;
+  var WEDGES = { half: 180, third: 120, quarter: 90, sixth: 60, eighth: 45 };
+
+  /** 'pattern:marble:gold' -> { kind: 'pattern', type: 'marble', value: 'gold' }, or null. */
+  function partOf(id) {
+    var text = String(id || '');
+    var first = text.indexOf(':');
+    var second = text.indexOf(':', first + 1);
+    if (first < 1 || second < 0) {
+      return null;
+    }
+    return { kind: text.slice(0, first), type: text.slice(first + 1, second), value: text.slice(second + 1) };
+  }
+
+  function knownColor(value) {
+    return COLOR_KEYS.indexOf(value) !== -1;
+  }
+
+  /** A spec as describe() gives it, for a record of plain `colors`. */
+  function plainSpec(colors) {
+    return {
+      pattern: 'solid', colors: colors, metallic: false, glitter: false, glitterColor: null,
+      translucent: false, tinted: false, glow: false, pearl: false, neon: false,
+      sand: false, wet: false, rainbow: false, named: true, rpm: 33, exclusive: false,
+    };
+  }
+
+  /**
+   * A base part's spec - the catalog's one-colour record of the same name
+   * ("Teal Translucent", "Black Ice"), built from the id. Standard Black
+   * for anything that isn't a base.
+   */
+  function baseSpec(id) {
+    var part = partOf(id);
+    var ok = part && part.kind === 'base' && (part.type === 'ice' || part.type === 'glow' || knownColor(part.value));
+    if (!ok) {
+      part = partOf(STANDARD_BLACK);
+    }
+    var color = part.value;
+    var spec = plainSpec([color]);
+    switch (part.type) {
+      case 'translucent':
+        spec.translucent = true;
+        spec.tinted = SEE_THROUGH.indexOf(color) === -1;
+        break;
+      case 'metallic':
+        spec.metallic = true;
+        break;
+      case 'pearl':
+        spec.pearl = true;
+        break;
+      case 'neon':
+        spec.neon = true;
+        break;
+      case 'ice':
+        spec.colors = ['ice'];
+        spec.translucent = true;
+        break;
+      case 'glow':
+        spec.colors = ['glow'];
+        spec.glow = true;
+        break;
+      default:
+        spec.metallic = SHINY.indexOf(color) !== -1;
+        spec.translucent = SEE_THROUGH.indexOf(color) !== -1;
+    }
+    return spec;
+  }
+
+  /** The record classes (sheen, neon ring, glow) a spec brings. */
+  function specLooks(spec) {
+    var looks = { classes: [], neon: null };
+    if (spec.metallic) {
+      looks.classes.push('vinyl--metallic');
+    }
+    if (spec.translucent) {
+      looks.classes.push('vinyl--translucent');
+    }
+    if (spec.glow) {
+      looks.classes.push('vinyl--glow');
+    }
+    if (spec.pearl) {
+      looks.classes.push('vinyl--pearl');
+    }
+    if (spec.neon) {
+      looks.classes.push('vinyl--neon');
+      looks.neon = glowColors(spec).glow;
+    }
+    return looks;
+  }
+
+  /**
+   * A pattern part's drawing: the catalog's two-colour pattern with a
+   * transparent first colour, so it lies over the base and the patterns
+   * under it ("Gold Marble" on Teal is the catalog's Teal & Gold Marble).
+   */
+  function patternDrawing(type, value, random, animate) {
+    var rainbow = value === 'rainbow';
+    var paints = rainbow ? SPECTRUM.map(token) : [token(knownColor(value) ? value : 'white')];
+    var c = paints[0];
+    var clear = 'transparent';
+    var angle = Math.round(between(random, 0, 360));
+    var moving = animate && MOVING_PATTERNS.indexOf(type) !== -1;
+    var drawing = { art: null, background: 'none', blur: 0, finish: [] };
+    // Every colour with a clear arm between: a rainbow that doesn't cover the base.
+    var gapped = paints.reduce(function (out, paint) {
+      return out.concat(clear, paint);
+    }, []);
+
+    switch (type) {
+      case 'marble':
+        drawing.art = marbleArt([clear].concat(paints), random, angle);
+        break;
+      case 'swirl':
+        drawing.art = rainbow ? swirlArt(gapped, random, angle, true) : swirlArt([clear, c], random, angle);
+        break;
+      case 'galaxy':
+        drawing.art = swirlArt([clear, c], random, angle);
+        // Its stars, as the catalog's galaxies have them.
+        for (var g = 0; g < 60; g++) {
+          drawing.finish.push(dot('var(--color-text)', between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
+        }
+        break;
+      case 'splatter': {
+        var layers = [];
+        for (var s = 0; s < 40; s++) {
+          layers.push(dot(paints[s % paints.length], between(random, 1.2, s < 8 ? 7 : 3.5), between(random, 6, 94), between(random, 6, 94)));
+        }
+        drawing.background = layers.join(', ');
+        break;
+      }
+      case 'split':
+        drawing.background = 'linear-gradient(' + Math.round(between(random, 80, 100)) + 'deg, ' + clear + ' 50%, ' + c + ' 50%)';
+        break;
+      case 'core':
+        drawing.background = 'radial-gradient(circle at ' + pct(between(random, 45, 55)) + ' ' + pct(between(random, 45, 55))
+          + ', ' + c + ' 0 24%, ' + clear + ' 40%)';
+        drawing.blur = 3;
+        break;
+      case 'stripe':
+        drawing.background = 'conic-gradient(from ' + angle + 'deg, ' + (rainbow ? gapped : [clear, c, clear, c]).map(function (color, index, all) {
+          return color + ' 0 ' + ((index + 1) * 100 / all.length).toFixed(1) + '%';
+        }).join(', ') + ')';
+        break;
+      case 'smash':
+        drawing.art = smashArt([clear].concat(paints), random, moving);
+        break;
+      case 'burst':
+        drawing.art = burstArt([clear].concat(paints), random, angle, moving);
+        break;
+      case 'smoke': {
+        // The catalog's wisps, in the colour, without its dark glass.
+        var svg = svgCanvas();
+        svg.appendChild(svgNode('rect', {
+          x: 0, y: 0, width: 200, height: 200, opacity: 0.85,
+          filter: noiseFill(svg, random, {
+            type: 'fractalNoise', frequency: '0.012 0.02', octaves: 4, alpha: '3.4 0 0 0 -1.3', color: c,
+          }, false),
+        }));
+        drawing.art = svg;
+        break;
+      }
+      case 'peppermint':
+        drawing.art = peppermintArt([c, clear], random, angle, moving);
+        break;
+      case 'lava':
+        drawing.art = lavaArt(clear, paints, random, moving);
+        break;
+      default:
+        return null;
+    }
+    return drawing;
+  }
+
+  /**
+   * An effect part as a layer over everything under it: glitter, the
+   * catalog's metallic, pearl and see-through finishes, a neon glow, the
+   * glow in the dark. `looks`: the record classes it brings.
+   */
+  function effectDrawing(type, value, random) {
+    var angle = Math.round(between(random, 0, 360));
+    var effect = { finish: [], looks: { classes: [], neon: null } };
+    switch (type) {
+      case 'glitter': {
+        var sparkle = knownColor(value) ? lighter(token(value), 25) : 'var(--color-text)';
+        for (var g = 0; g < 60; g++) {
+          effect.finish.push(dot(sparkle, between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
+        }
+        break;
+      }
+      case 'sheen':
+        if (value === 'metallic') {
+          effect.finish.push('repeating-conic-gradient(from ' + angle + 'deg, '
+            + seeThrough('var(--color-text)', 34) + ' 0deg 3deg, transparent 9deg 20deg, '
+            + seeThrough('var(--color-black)', 30) + ' 26deg 29deg, transparent 35deg 45deg)');
+          effect.looks.classes.push('vinyl--metallic');
+        } else if (value === 'pearl') {
+          effect.finish.push('repeating-conic-gradient(from ' + (angle + 15) + 'deg, transparent 0deg, '
+            + seeThrough('var(--color-text)', 28) + ' 22deg, transparent 45deg 90deg)');
+          effect.finish.push('conic-gradient(from ' + angle + 'deg, ' + ['pink', 'mint', 'sky', 'lilac', 'cream', 'pink'].map(function (name) {
+            return seeThrough(lighter(token(name), 30), 40);
+          }).join(', ') + ')');
+          effect.finish.push('radial-gradient(circle, transparent 0 38%, ' + seeThrough('var(--color-text)', 14) + ' 58%, transparent 78%)');
+          effect.looks.classes.push('vinyl--pearl');
+        } else {
+          effect.finish.push('radial-gradient(circle at 32% 28%, ' + seeThrough('var(--color-text)', 35) + ', transparent 60%)');
+          effect.looks.classes.push('vinyl--translucent');
+        }
+        break;
+      case 'neon': {
+        var color = token(knownColor(value) ? value : 'pink');
+        var tube = seeThrough(lighter(lighter(color, 8), 50), 60);
+        effect.finish.push('radial-gradient(circle closest-side, transparent 0 88%, ' + tube + ' 95%, transparent 99%)');
+        effect.finish.push('radial-gradient(circle closest-side, transparent 0 35%, ' + tube + ' 37%, transparent 43%)');
+        effect.looks.classes.push('vinyl--neon');
+        effect.looks.neon = color;
+        break;
+      }
+      case 'coat':
+        // A pale green glow over all of it, brightest round the rim.
+        effect.finish.push('radial-gradient(circle closest-side, ' + seeThrough(token('glow'), 22) + ' 40%, '
+          + seeThrough(token('glow'), 45) + ' 96%, transparent 100%)');
+        effect.looks.classes.push('vinyl--glow');
+        break;
+      default:
+        return null;
+    }
+    return effect;
+  }
+
+  /** The point `radius` out from the middle of the disc, `degrees` clockwise from the top, in %. */
+  function discPoint(radius, degrees) {
+    var theta = degrees * Math.PI / 180;
+    return { x: 50 + radius * Math.sin(theta), y: 50 - radius * Math.cos(theta) };
+  }
+
+  /** An arc of points `radius` out from `from` to `to` degrees, each knocked in or out by up to `rough`. */
+  function arcPoints(random, radius, from, to, rough) {
+    var points = [];
+    var steps = Math.max(2, Math.ceil(Math.abs(to - from) / 4));
+    for (var i = 0; i <= steps; i++) {
+      var r = radius + (rough && i > 0 && i < steps ? between(random, -rough, rough) : 0);
+      points.push(discPoint(r, from + (to - from) * i / steps));
+    }
+    return points;
+  }
+
+  /**
+   * A break from point `a` to `b`: a jagged line, its middle points knocked
+   * sideways by up to `rough`. Without its last point, so lines join up.
+   */
+  function breakPoints(random, a, b, rough) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var length = Math.sqrt(dx * dx + dy * dy) || 1;
+    var steps = Math.max(2, Math.round(length / 3.2));
+    var points = [a];
+    for (var i = 1; i < steps; i++) {
+      var t = (i + between(random, -0.3, 0.3)) / steps;
+      var off = between(random, -rough, rough);
+      points.push({ x: a.x + dx * t - dy / length * off, y: a.y + dy * t + dx / length * off });
+    }
+    return points;
+  }
+
+  /**
+   * One of the ten shard shapes as an outline (points in % of the disc),
+   * pointing up; its break edges come from `random`.
+   */
+  function shardOutline(shape, random) {
+    var points = [];
+    function add(list) {
+      points = points.concat(list);
+    }
+    if (WEDGES[shape]) {
+      // From the label to the rim, its two breaks a little off straight.
+      var half = WEDGES[shape] / 2;
+      var lean = [between(random, -4, 4), between(random, -4, 4)];
+      add(breakPoints(random, discPoint(SHARD_IN, -half), discPoint(SHARD_OUT, -half + lean[0]), 1.3));
+      add(arcPoints(random, SHARD_OUT, -half + lean[0], half + lean[1], 0).slice(0, -1));
+      add(breakPoints(random, discPoint(SHARD_OUT, half + lean[1]), discPoint(SHARD_IN, half), 1.3));
+      add(arcPoints(random, SHARD_IN, half, -half, 0).slice(0, -1));
+      return points;
+    }
+    switch (shape) {
+      case 'outer': {
+        // The outer half of the band, broken off along the middle of it.
+        var inner = SHARD_BAND + between(random, -1.5, 1.5);
+        add(breakPoints(random, discPoint(inner, -90), discPoint(SHARD_OUT, -92), 1.1));
+        add(arcPoints(random, SHARD_OUT, -92, 92, 0).slice(0, -1));
+        add(breakPoints(random, discPoint(SHARD_OUT, 92), discPoint(inner, 90), 1.1));
+        add(arcPoints(random, inner, 90, -90, 1.3).slice(0, -1));
+        return points;
+      }
+      case 'inner':
+        // The whole band round the label, broken off all the way round.
+        return arcPoints(random, SHARD_BAND, 0, 360, 1.4).slice(0, -1);
+      case 'crack': {
+        // A half, its broken side one big zigzag through the middle.
+        var zags = 7;
+        var top = discPoint(SHARD_OUT, 0);
+        var corners = [top];
+        for (var z = 1; z < zags; z++) {
+          var side = z % 2 ? 1 : -1;
+          corners.push({ x: 50 + side * between(random, 5, 10), y: top.y + (2 * SHARD_OUT) * z / zags });
+        }
+        corners.push(discPoint(SHARD_OUT, 180));
+        for (var k = 0; k < corners.length - 1; k++) {
+          add(breakPoints(random, corners[k], corners[k + 1], 0.8));
+        }
+        add(arcPoints(random, SHARD_OUT, 180, 0, 0).slice(0, -1));
+        return points;
+      }
+      case 'bite': {
+        // A chunk out of the rim, its edge scalloped like tooth marks.
+        var centre = discPoint(47, 0);
+        var size = between(random, 17, 21);
+        var bumps = 3 + Math.floor(random() * 3);
+        for (var a = 0; a < 360; a += 5) {
+          var r = size * (1 - 0.09 * Math.abs(Math.sin(a * Math.PI / 180 * bumps))) + between(random, -0.5, 0.5);
+          points.push({ x: centre.x + r * Math.sin(a * Math.PI / 180), y: centre.y - r * Math.cos(a * Math.PI / 180) });
+        }
+        return points;
+      }
+      case 'splinter': {
+        // A thin sliver from the label to the rim, bent a little.
+        var bend = between(random, -9, 9);
+        var left = [];
+        var right = [];
+        for (var radius = 14; radius <= SHARD_OUT; radius += 3) {
+          var t = (radius - 14) / (SHARD_OUT - 14);
+          var heading = bend * t;
+          var width = 0.6 + 4.6 * t;
+          left.push(discPoint(radius, heading - (width + between(random, 0, 1)) / radius * 180 / Math.PI));
+          right.unshift(discPoint(radius, heading + (width + between(random, 0, 1)) / radius * 180 / Math.PI));
+        }
+        return [discPoint(13, 0)].concat(left, right);
+      }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * A drawing (drawingFor's or a pattern's) as one turnable layer the size
+   * of the disc: its colour surface, then its finish.
+   */
+  function drawingLayer(drawing, className, degrees) {
+    var layer = div(className);
+    var surface = div('vinyl__layer');
+    surface.style.background = drawing.art ? 'none' : drawing.background;
+    if (drawing.art) {
+      surface.appendChild(drawing.art);
+    }
+    if (drawing.blur) {
+      surface.style.filter = 'blur(' + drawing.blur + 'px)';
+    }
+    layer.appendChild(surface);
+    if (drawing.finish.length) {
+      var finish = div('vinyl__finish');
+      finish.style.background = drawing.finish.join(', ');
+      layer.appendChild(finish);
+    }
+    if (degrees) {
+      layer.style.transform = 'rotate(' + Number(degrees).toFixed(1) + 'deg)';
+    }
+    return layer;
+  }
+
+  function seedOf(entry, id) {
+    return id + '|' + (entry && entry.seed != null ? entry.seed : '');
+  }
+
+  /**
+   * A shard as a layer: its source record's whole drawing, cut to its
+   * shape and turned by its angle, with a thin seam along its breaks.
+   * `alone`: drawn without a record round it (grooves inside it, and
+   * nothing under the label).
+   */
+  function shardLayer(entry, animate, alone) {
+    var part = partOf(entry && entry.part);
+    if (!part || part.kind !== 'shard') {
+      return null;
+    }
+    var outline = shardOutline(part.type, randomFrom(seedOf(entry, entry.part) + '|break'));
+    if (!outline) {
+      return null;
+    }
+    var spec = describe(part.value);
+    var drawing = drawingFor(spec, null, randomFrom(seedOf(entry, entry.part)), animate);
+    var layer = drawingLayer(drawing, 'vinyl__shard', entry.angle);
+    layer.style.clipPath = 'polygon(' + outline.map(function (point) {
+      return pct(point.x) + ' ' + pct(point.y);
+    }).join(', ') + ')';
+    if (alone) {
+      layer.appendChild(div('vinyl__grooves'));
+    }
+    var seam = svgNode('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'vinyl__seam', 'aria-hidden': 'true' });
+    var points = outline.map(function (point) {
+      return point.x.toFixed(2) + ',' + point.y.toFixed(2);
+    }).join(' ');
+    [['2.6', seeThrough('var(--color-black)', 55)], ['1', seeThrough('var(--color-text)', 40)]].forEach(function (line) {
+      seam.appendChild(svgNode('polygon', { points: points, 'vector-effect': 'non-scaling-stroke', 'stroke-width': line[0], 'stroke-linejoin': 'round' }, {
+        fill: 'none',
+        stroke: line[1],
+      }));
+    });
+    layer.appendChild(seam);
+    return layer;
+  }
+
+  /**
+   * The layers of a recipe, bottom first - base, patterns, shards,
+   * effects - and the record classes they bring.
+   */
+  function customLayers(recipe, options, animate) {
+    var seed = (options && options.seed) || '';
+    var looks = { classes: [], neon: null };
+    function take(more) {
+      more.classes.forEach(function (name) {
+        if (looks.classes.indexOf(name) === -1) {
+          looks.classes.push(name);
+        }
+      });
+      looks.neon = looks.neon || more.neon;
+    }
+    var nodes = [];
+    var base = recipe.base || STANDARD_BLACK;
+    var spec = baseSpec(base);
+    nodes.push(drawingLayer(drawingFor(spec, null, randomFrom(base + '|' + seed), animate), 'vinyl__part vinyl__part--base'));
+    take(specLooks(spec));
+
+    (recipe.patterns || []).forEach(function (entry) {
+      var part = partOf(entry && entry.part);
+      var drawing = part && part.kind === 'pattern' && patternDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)), animate);
+      if (drawing) {
+        nodes.push(drawingLayer(drawing, 'vinyl__part', entry.angle));
+      }
+    });
+    (recipe.shards || []).forEach(function (entry) {
+      var layer = shardLayer(entry, animate, false);
+      if (layer) {
+        nodes.push(layer);
+      }
+    });
+    (recipe.effects || []).forEach(function (entry) {
+      var part = partOf(entry && entry.part);
+      var effect = part && part.kind === 'effect' && effectDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)));
+      if (effect) {
+        var finish = div('vinyl__finish');
+        finish.style.background = effect.finish.join(', ');
+        nodes.push(finish);
+        take(effect.looks);
+      }
+    });
+    return { nodes: nodes, looks: looks };
+  }
+
+  /** The blank white label of a record not pressed onto an album yet. */
+  function testPressingLabel(blank) {
+    var label = div('vinyl__label vinyl__label--test');
+    if (blank) {
+      return label;
+    }
+    var svg = svgNode('svg', { viewBox: '0 0 100 100', class: 'vinyl__label-print', 'aria-hidden': 'true' });
+    var ink = { fill: 'var(--vinyl-charcoal)' };
+    var heading = svgNode('text', { x: 50, y: 31, 'text-anchor': 'middle', 'font-size': 8.4, 'font-weight': 700, 'letter-spacing': 0.5 }, ink);
+    heading.textContent = 'TEST PRESSING';
+    svg.appendChild(heading);
+    [[16, 84, 36, 0.9], [20, 80, 67, 0.5], [25, 75, 77, 0.5]].forEach(function (line) {
+      svg.appendChild(svgNode('line', { x1: line[0], x2: line[1], y1: line[2], y2: line[2], 'stroke-width': line[3] }, { stroke: 'var(--vinyl-charcoal)' }));
+    });
+    var speed = svgNode('text', { x: 50, y: 88, 'text-anchor': 'middle', 'font-size': 5, 'letter-spacing': 0.4 }, ink);
+    speed.textContent = '33⅓ RPM';
+    svg.appendChild(speed);
+    label.appendChild(svg);
+    return label;
+  }
+
+  /**
+   * A custom record (a recipe of parts, see vinyl-parts.js) as an element,
+   * like render(): the spinning disc - base, patterns, shards, effects,
+   * grooves, label - under the still reflection. `options.imageUrl`: the
+   * album's cover for the label; without, the blank Test Pressing label
+   * (`options.label: 'blank'` leaves even its print off). `options.seed`
+   * only varies the base's own finish; everything else comes from the
+   * recipe's own seeds.
+   */
+  function renderCustom(recipe, options) {
+    var imageUrl = options && options.imageUrl;
+    var layers = customLayers(recipe || {}, options, true);
+    var vinyl = div(['vinyl', 'vinyl--custom'].concat(layers.looks.classes).join(' '));
+    vinyl.style.setProperty('--vinyl-spin', (60 / (100 / 3)).toFixed(2) + 's');
+    if (layers.looks.neon) {
+      vinyl.style.setProperty('--vinyl-neon', layers.looks.neon);
+    }
+    var disc = div('vinyl__disc');
+    layers.nodes.forEach(function (node) {
+      disc.appendChild(node);
+    });
+    disc.appendChild(div('vinyl__grooves'));
+    var label;
+    if (imageUrl) {
+      label = div('vinyl__label');
+      label.style.backgroundImage = 'url(' + JSON.stringify(imageUrl) + ')';
+    } else {
+      label = testPressingLabel(options && options.label === 'blank');
+    }
+    disc.appendChild(label);
+    vinyl.appendChild(disc);
+    vinyl.appendChild(div('vinyl__sheen'));
+    return vinyl;
+  }
+
+  /** A custom record's look behind a card's text, like backdrop(): never animated. */
+  function backdropCustom(recipe, options) {
+    var node = div('vinyl-backdrop');
+    var pattern = div('vinyl-backdrop__pattern vinyl-backdrop__pattern--custom');
+    // A square covering the box, so the shards keep their shape.
+    var stage = div('vinyl-backdrop__stage');
+    customLayers(recipe || {}, options, false).nodes.forEach(function (layer) {
+      stage.appendChild(layer);
+    });
+    pattern.appendChild(stage);
+    node.appendChild(pattern);
+    return node;
+  }
+
+  /**
+   * One part on its own, for a shelf tile or a recipe row: a base, pattern
+   * or effect as a small record (a pattern or effect over Standard Black,
+   * or over White when it's dark itself - `options.base` picks another),
+   * a shard as just the broken piece. Options: `seed` (default: the id),
+   * `angle` (pattern or shard, default 0), `base`.
+   */
+  function renderPart(id, options) {
+    var part = partOf(id);
+    var seed = (options && options.seed) || id;
+    var angle = (options && options.angle) || 0;
+    if (part && part.kind === 'shard') {
+      var vinyl = div('vinyl vinyl--alone');
+      vinyl.style.setProperty('--vinyl-spin', (60 / (100 / 3)).toFixed(2) + 's');
+      var disc = div('vinyl__disc');
+      var layer = shardLayer({ part: id, angle: angle, seed: seed }, true, true);
+      if (layer) {
+        disc.appendChild(layer);
+      }
+      vinyl.appendChild(disc);
+      return vinyl;
+    }
+    var backing = (options && options.base) || (part && DARK_PREVIEW.indexOf(part.value) !== -1 ? 'base:solid:white' : STANDARD_BLACK);
+    var recipe = { base: backing, patterns: [], shards: [], effects: [] };
+    if (part && part.kind === 'base') {
+      recipe.base = id;
+    } else if (part && part.kind === 'pattern') {
+      recipe.patterns.push({ part: id, angle: angle, seed: seed });
+    } else if (part && part.kind === 'effect') {
+      recipe.effects.push({ part: id, seed: seed });
+    }
+    return renderCustom(recipe, { label: 'blank', seed: seed });
+  }
+
+  function isCustom(vinyl) {
+    return !!(vinyl && vinyl.custom === true && vinyl.recipe);
+  }
+
+  function anyOptions(vinyl, options) {
+    return Object.assign({ seed: vinyl && vinyl.seed }, options || {});
+  }
+
+  /**
+   * Any stored record - a catalog one by its format, a custom one
+   * (`custom: true`) by its recipe - as render() / renderCustom() draw it.
+   * `options` as theirs; `seed` defaults to the record's own.
+   */
+  function renderAny(vinyl, options) {
+    return isCustom(vinyl) ? renderCustom(vinyl.recipe, options) : render(describe(vinyl.format), anyOptions(vinyl, options));
+  }
+
+  /** backdrop() / backdropCustom() for any stored record, like renderAny. */
+  function backdropAny(vinyl, options) {
+    return isCustom(vinyl) ? backdropCustom(vinyl.recipe, options) : backdrop(describe(vinyl.format), anyOptions(vinyl, options));
+  }
+
+  /**
+   * glowColors() for any stored record: a custom one glows in its base's
+   * colour and its patterns' (or its first glitter's).
+   */
+  function glowColorsAny(vinyl) {
+    if (!isCustom(vinyl)) {
+      return glowColors(describe(vinyl && vinyl.format));
+    }
+    var spec = baseSpec(vinyl.recipe.base || STANDARD_BLACK);
+    (vinyl.recipe.patterns || []).forEach(function (entry) {
+      var part = partOf(entry && entry.part);
+      if (part && knownColor(part.value) && spec.colors.indexOf(part.value) === -1) {
+        spec.colors.push(part.value);
+      }
+    });
+    (vinyl.recipe.effects || []).some(function (entry) {
+      var part = partOf(entry && entry.part);
+      if (part && part.type === 'glitter' && knownColor(part.value)) {
+        spec.glitterColor = part.value;
+        return true;
+      }
+      return false;
+    });
+    return glowColors(spec);
+  }
+
   MusicHub.vinyl = {
     describe: describe,
     render: render,
     backdrop: backdrop,
+    renderCustom: renderCustom,
+    backdropCustom: backdropCustom,
+    renderAny: renderAny,
+    backdropAny: backdropAny,
+    renderPart: renderPart,
+    glowColorsAny: glowColorsAny,
+    isCustom: isCustom,
     setPlaying: setPlaying,
     pauseOffscreen: pauseOffscreen,
     glowColors: glowColors,
