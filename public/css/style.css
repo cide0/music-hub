@@ -8147,22 +8147,11 @@ button.turntable__power:focus-visible {
   gap: 0.5rem;
 }
 
-/* Name, Press vinyl and, when the coins don't reach, why not. */
+/* Press vinyl and, when the coins don't reach, why not. */
 .press {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.press__label {
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.press__name {
-  width: 100%;
-  box-sizing: border-box;
 }
 
 .press__button {
@@ -9118,18 +9107,80 @@ button.turntable__power:focus-visible {
   display: none;
 }
 
-/* The mold's heading: "Editing <name>" and the New vinyl button to go back. */
+/* The mold's heading: the record's name - a click renames it, typed in a
+   field in its place - and, on a pressed record, New vinyl to go back. */
 .mold__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 0.75rem;
+  min-height: 44px;
 }
 
 .mold__title {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.mold__title[hidden] {
+  display: none;
+}
+
+.mold__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.mold__name-text {
+  min-width: 0;
+  border-bottom: 2px dashed transparent;
+  transition: border-color 0.15s ease;
+}
+
+.mold__name:hover .mold__name-text,
+.mold__name:focus-visible .mold__name-text {
+  border-bottom-color: var(--color-purple-300);
+}
+
+/* A pencil beside it, brighter on hover, so it reads as something to type in. */
+.mold__name-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.mold__name:hover .mold__name-icon,
+.mold__name:focus-visible .mold__name-icon {
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.mold__name-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.mold__name-field[hidden] {
+  display: none;
 }
 
 .mold__new {
@@ -9288,15 +9339,6 @@ button.turntable__power:focus-visible {
 
 .pressing-card__open:hover {
   text-decoration: underline;
-}
-
-.pressing-card__rename {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.pressing-card__rename[hidden] {
-  display: none;
 }
 
 .pressing-card__meta {

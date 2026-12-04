@@ -89,10 +89,11 @@ window.MusicHub = window.MusicHub || {};
   // A newly pressed record not yet landed on the Your pressings tab: its
   // count goes up only as the record flies in (Keep for later).
   var heldCount = 0;
-  // Your pressings: a card per record id ({ node, record, sig, ... }), the
-  // one being renamed, and the touch screens' spotlight.
+  // Your pressings: a card per record id ({ node, record, sig, ... }) and
+  // the touch screens' spotlight.
   var cards = {};
-  var renaming = null;
+  // Whether the mold's name is being typed (its heading turned into a field).
+  var naming = false;
   var spotlight = null;
   var offscreen = null;
   var NO_HOVER = window.matchMedia && window.matchMedia('(hover: none)').matches;
@@ -123,7 +124,6 @@ window.MusicHub = window.MusicHub || {};
   var tiles = {};
   var previewObserver = null;
   var saveTimer = 0;
-  var lastAuto = '';
   // A click straight after a drag isn't a tap.
   var swallowClick = false;
 
@@ -463,23 +463,9 @@ window.MusicHub = window.MusicHub || {};
     return name;
   }
 
-  /** The name the field falls back to: the automatic one - or the loaded pressed record's own. */
+  /** The name a record is pressed with when none was typed: the automatic one - or the loaded pressed record's own. */
   function currentAuto() {
     return editing ? editing.name : autoName(draft.recipe);
-  }
-
-  function renderName() {
-    var auto = currentAuto();
-    var focused = document.activeElement === els.name;
-    els.name.placeholder = auto || 'Name your vinyl';
-    if (draft.name !== null) {
-      if (!focused) {
-        els.name.value = draft.name;
-      }
-    } else if (!focused || els.name.value === lastAuto) {
-      els.name.value = auto;
-    }
-    lastAuto = auto;
   }
 
   /* -------------------------------------------------------------- mold */
@@ -505,10 +491,91 @@ window.MusicHub = window.MusicHub || {};
     renderHeading();
   }
 
-  /** The mold's heading: "New vinyl" - or "Editing <name>", with the New vinyl button to go back. */
+  /**
+   * The mold's heading: the record's name - the new vinyl's own, else "New
+   * vinyl"; a loaded pressed record's, with the New vinyl button to go
+   * back. A click on it renames it (startNaming).
+   */
   function renderHeading() {
-    els.moldTitle.textContent = editing ? 'Editing ' + editing.name : 'New vinyl';
+    var name = editing ? editing.name : draft.name;
+    els.moldNameText.textContent = name || 'New vinyl';
+    els.moldName.classList.toggle('mold__name--unnamed', !name);
+    els.moldName.setAttribute('aria-label', name ? 'Rename ' + name : 'Name your vinyl');
     els.moldNew.hidden = !editing;
+  }
+
+  /* ------------------------------------------------------------ naming */
+
+  /**
+   * Naming: the heading turns into a field in its place, the name selected
+   * (empty for an unnamed new vinyl, its automatic name as the hint).
+   * Enter or leaving it keeps what's typed, Escape leaves it as it was.
+   */
+  function startNaming() {
+    if (naming || pressBusy) {
+      return;
+    }
+    naming = true;
+    var name = editing ? editing.name : draft.name;
+    els.moldNameField.value = name || '';
+    els.moldNameField.placeholder = editing ? editing.name : autoName(draft.recipe) || 'Name your vinyl';
+    els.moldTitle.hidden = true;
+    els.moldNameField.hidden = false;
+    els.moldNameField.focus();
+    els.moldNameField.select();
+  }
+
+  /**
+   * The field back into the heading - with `save`, the typed name kept: the
+   * new vinyl's in its draft (empty: unnamed again, "New vinyl"), a loaded
+   * pressed record renamed in Your pressings straight away (empty: no
+   * change). Options: `focus` (the heading again), `noSave` (the draft
+   * stored by the caller).
+   */
+  function finishNaming(save, options) {
+    if (!naming) {
+      return;
+    }
+    naming = false;
+    var value = els.moldNameField.value.trim().slice(0, NAME_MAX);
+    els.moldNameField.hidden = true;
+    els.moldTitle.hidden = false;
+    if (save) {
+      if (editing) {
+        if (value && value !== editing.name) {
+          renamePressing(editing.id, value);
+        }
+      } else if ((value || null) !== draft.name) {
+        draft.name = value || null;
+        if (!(options && options.noSave)) {
+          saveDraft();
+        }
+        status(value ? 'Named ' + value : 'Name cleared');
+      }
+    }
+    renderHeading();
+    if (options && options.focus) {
+      els.moldName.focus();
+    }
+  }
+
+  /** Renames the pressed record `id` in Your pressings. */
+  function renamePressing(id, name) {
+    var done = wallet.updatePressing(function (pressing) {
+      var record = findPressing(id, pressing);
+      if (!record) {
+        return false;
+      }
+      record.name = name;
+      return true;
+    });
+    if (done) {
+      if (editing && editing.id === id) {
+        editing.name = name;
+      }
+      status('Renamed to ' + name);
+    }
+    renderPressings();
   }
 
   /** The layer of the part at `slot` / `index` in the mold's record (any but the base). */
@@ -665,7 +732,6 @@ window.MusicHub = window.MusicHub || {};
     sound('clack');
     renderMold();
     renderRecipe();
-    renderName();
     renderPress();
     renderShelf();
     status(item.name + ' added to the mold');
@@ -1423,8 +1489,8 @@ window.MusicHub = window.MusicHub || {};
    * Presses the record in the mold: its parts from the shelf (on a loaded
    * pressed record, the ones added to it) and PRESS_PRICE coins are taken,
    * and the record stored in Your pressings - a new one, or the loaded one
-   * updated in place (same id, pressed date and - unless the field changed
-   * it - name, the recipe grown) - with the new-vinyl draft emptied after a
+   * updated in place (same id, pressed date and name, the recipe grown) -
+   * with the new-vinyl draft emptied after a
    * new one, all in one `store` write, before the animation even starts:
    * a reload mid-press loses nothing. The mold then empties for the next
    * record, or stays on the updated one.
@@ -1887,8 +1953,8 @@ window.MusicHub = window.MusicHub || {};
     if (!record) {
       return;
     }
-    if (renaming) {
-      finishRename(true);
+    if (naming) {
+      finishNaming(true);
     }
     showPanel('pressings');
     renderPressings();
@@ -2938,13 +3004,12 @@ window.MusicHub = window.MusicHub || {};
   function leave() {
     var shown = ack;
     ack = {};
+    // A name still being typed is kept, in this same write.
+    finishNaming(true, { noSave: true });
     window.clearTimeout(saveTimer);
     var waiting = saveTimer;
     saveTimer = 0;
     var stored = isEmpty(draft.recipe) && !draft.name ? null : clone(draft);
-    if (renaming) {
-      finishRename(true);
-    }
     wallet.updatePressing(function (pressing) {
       var changed = false;
       Object.keys(shown).forEach(function (id) {
@@ -3040,8 +3105,8 @@ window.MusicHub = window.MusicHub || {};
   /**
    * A card in Your pressings: the record with its Test Pressing label, its
    * pattern behind the text, the name, "Pressed <date> · 7 parts", and
-   * Press onto album and Rename. Anywhere else on it loads the record into
-   * the mold.
+   * Press onto album. Anywhere else on it loads the record into the mold
+   * (where its name is renamed, in the mold's heading).
    */
   function buildCard(record) {
     var node = el('article', 'pressing-card');
@@ -3060,24 +3125,13 @@ window.MusicHub = window.MusicHub || {};
     open.type = 'button';
     title.appendChild(open);
     body.appendChild(title);
-    var field = el('input', 'text-input pressing-card__rename');
-    field.type = 'text';
-    field.maxLength = NAME_MAX;
-    field.autocomplete = 'off';
-    field.spellcheck = false;
-    field.hidden = true;
-    body.appendChild(field);
     var meta = el('p', 'pressing-card__meta');
     body.appendChild(meta);
     var actions = el('div', 'pressing-card__actions');
     var onto = el('button', 'button button--primary pressing-card__onto', 'Press onto album');
     onto.type = 'button';
     onto.dataset.action = 'onto';
-    var rename = el('button', 'button button--ghost pressing-card__rename-button', 'Rename');
-    rename.type = 'button';
-    rename.dataset.action = 'rename';
     actions.appendChild(onto);
-    actions.appendChild(rename);
     body.appendChild(actions);
     node.appendChild(body);
 
@@ -3086,7 +3140,7 @@ window.MusicHub = window.MusicHub || {};
     node.style.setProperty('--record-accent', colors.accent);
 
     var card = {
-      node: node, record: disc, open: open, field: field, meta: meta, onto: onto, rename: rename,
+      node: node, record: disc, open: open, meta: meta, onto: onto,
       sig: JSON.stringify([record.recipe, record.pressedAt]),
     };
     if (!NO_HOVER) {
@@ -3117,13 +3171,10 @@ window.MusicHub = window.MusicHub || {};
   /** A card's text brought up to date (its name can change without the card being rebuilt). */
   function paintCard(card, record) {
     card.name = record.name;
-    if (renaming !== record.id) {
-      card.open.textContent = record.name;
-    }
+    card.open.textContent = record.name;
     card.open.setAttribute('aria-label', 'Add parts to ' + record.name);
     card.meta.textContent = 'Pressed ' + formatDate(record.pressedAt) + ' · ' + plural(partCount(record.recipe), 'part', 'parts');
     card.onto.setAttribute('aria-label', 'Press ' + record.name + ' onto an album');
-    card.rename.setAttribute('aria-label', 'Rename ' + record.name);
     var current = !!(editing && editing.id === record.id);
     card.node.classList.toggle('pressing-card--editing', current);
     card.open.setAttribute('aria-current', current ? 'true' : 'false');
@@ -3187,9 +3238,6 @@ window.MusicHub = window.MusicHub || {};
     if (offscreen) {
       offscreen.unobserve(card.node);
     }
-    if (renaming === id) {
-      renaming = null;
-    }
     card.node.remove();
     delete cards[id];
   }
@@ -3207,71 +3255,11 @@ window.MusicHub = window.MusicHub || {};
     card.onto.focus({ preventScroll: true });
   }
 
-  /* -------------------------------------------------------------- rename */
-
-  /** Rename: the name becomes a field on the card; Enter saves, Escape leaves it. */
-  function startRename(id) {
-    var card = cards[id];
-    if (!card || pressBusy) {
-      return;
-    }
-    if (renaming && renaming !== id) {
-      finishRename(true);
-    }
-    renaming = id;
-    card.node.classList.add('pressing-card--renaming');
-    card.field.value = card.name;
-    card.field.setAttribute('aria-label', 'New name for ' + card.name);
-    card.field.hidden = false;
-    card.open.parentNode.hidden = true;
-    card.rename.textContent = 'Save';
-    card.field.focus();
-    card.field.select();
-  }
-
-  /** Saves the typed name (`save`) - an empty one changes nothing - and turns the field back into the name. */
-  function finishRename(save, focusAfter) {
-    var id = renaming;
-    var card = id && cards[id];
-    if (!card) {
-      renaming = null;
-      return;
-    }
-    renaming = null;
-    var name = card.field.value.trim().slice(0, NAME_MAX);
-    card.node.classList.remove('pressing-card--renaming');
-    card.field.hidden = true;
-    card.open.parentNode.hidden = false;
-    card.rename.textContent = 'Rename';
-    if (save && name && name !== card.name) {
-      var done = wallet.updatePressing(function (pressing) {
-        var record = findPressing(id, pressing);
-        if (!record) {
-          return false;
-        }
-        record.name = name;
-        return true;
-      });
-      if (done) {
-        if (editing && editing.id === id) {
-          editing.name = name;
-          renderHeading();
-          renderName();
-        }
-        status('Renamed to ' + name);
-      }
-    }
-    renderPressings();
-    if (focusAfter && card.node.isConnected) {
-      card.rename.focus();
-    }
-  }
-
   /* --------------------------------------------- adding to a pressed one */
 
   /**
    * Loads the pressed record `id` into the mold to add parts to: all of it
-   * locked, the heading "Editing <name>". The new-vinyl draft stays stored
+   * locked, the heading its name. The new-vinyl draft stays stored
    * as it is (a pending save of it is made first).
    */
   function loadRecord(id) {
@@ -3286,6 +3274,7 @@ window.MusicHub = window.MusicHub || {};
       closeTrade();
     }
     if (!(editing && editing.id === id)) {
+      finishNaming(true);
       if (!editing && saveTimer) {
         saveDraft();
       }
@@ -3303,6 +3292,7 @@ window.MusicHub = window.MusicHub || {};
     if (!editing || pressBusy) {
       return;
     }
+    finishNaming(true);
     var pressing = wallet.pressing();
     editing = null;
     draft = cleanDraft(pressing.draft, pressing.parts);
@@ -3365,21 +3355,7 @@ window.MusicHub = window.MusicHub || {};
     var id = node.dataset.id;
     var button = event.target.closest('button');
     if (button && button.dataset.action === 'onto') {
-      if (renaming) {
-        finishRename(true);
-      }
       pressOntoAlbum(id);
-      return;
-    }
-    if (button && button.dataset.action === 'rename') {
-      if (renaming === id) {
-        finishRename(true, true);
-      } else {
-        startRename(id);
-      }
-      return;
-    }
-    if (event.target.closest('.pressing-card__rename') || renaming === id) {
       return;
     }
     loadRecord(id);
@@ -3390,7 +3366,6 @@ window.MusicHub = window.MusicHub || {};
   function renderAll() {
     renderMold();
     renderRecipe();
-    renderName();
     renderPress();
     renderShelf();
     renderPressings();
@@ -3407,7 +3382,6 @@ window.MusicHub = window.MusicHub || {};
         renderRecipe();
       }
       renderHeading();
-      renderName();
     } else {
       var before = JSON.stringify(draft.recipe);
       var cleaned = cleanDraft(draft, pressing.parts);
@@ -3417,7 +3391,6 @@ window.MusicHub = window.MusicHub || {};
         selected = null;
         renderMold();
         renderRecipe();
-        renderName();
       }
     }
     renderPress();
@@ -3464,21 +3437,20 @@ window.MusicHub = window.MusicHub || {};
     els.remix.addEventListener('click', remix);
     els.clear.addEventListener('click', clearMold);
 
-    els.name.addEventListener('input', function () {
-      var value = els.name.value.slice(0, NAME_MAX);
-      draft.name = value.trim() ? value : null;
-      saveSoon();
-    });
-    els.name.addEventListener('blur', function () {
-      if (draft.name !== null) {
-        draft.name = draft.name.trim();
-      }
-      renderName();
-    });
-    els.name.addEventListener('keydown', function (event) {
+    els.moldName.addEventListener('click', startNaming);
+    els.moldNameField.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
-        els.name.blur();
+        event.preventDefault();
+        finishNaming(true, { focus: true });
+      } else if (event.key === 'Escape') {
+        // Only the naming is left, not the selection, the trade-up or a dialog.
+        event.preventDefault();
+        event.stopPropagation();
+        finishNaming(false, { focus: true });
       }
+    });
+    els.moldNameField.addEventListener('blur', function () {
+      finishNaming(true);
     });
     els.pressButton.addEventListener('click', press);
     els.pressDockButton.addEventListener('click', press);
@@ -3516,31 +3488,6 @@ window.MusicHub = window.MusicHub || {};
     });
 
     els.pressingsList.addEventListener('click', onPressingsClick);
-    els.pressingsList.addEventListener('keydown', function (event) {
-      if (!event.target.classList.contains('pressing-card__rename')) {
-        return;
-      }
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        finishRename(true, true);
-      } else if (event.key === 'Escape') {
-        // Only the rename is left, not the trade-up or a dialog.
-        event.preventDefault();
-        event.stopPropagation();
-        finishRename(false, true);
-      }
-    });
-    els.pressingsList.addEventListener('focusout', function (event) {
-      if (renaming && event.target.classList.contains('pressing-card__rename')) {
-        var card = cards[renaming];
-        // Clicking the card's own Save button saves through its click.
-        if (card && event.relatedTarget === card.rename) {
-          return;
-        }
-        finishRename(true);
-      }
-    });
-
     [els.tabShelf, els.tabPressings].forEach(function (tab) {
       tab.addEventListener('click', function () {
         showPanel(tab === els.tabShelf ? 'shelf' : 'pressings');
@@ -3633,7 +3580,8 @@ window.MusicHub = window.MusicHub || {};
     }
     [
       ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
-      ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['name', 'pressing-name'],
+      ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'],
+      ['moldName', 'mold-name'], ['moldNameText', 'mold-name-text'], ['moldNameField', 'mold-name-field'],
       ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
       ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],
       ['recipeSection', 'recipe'], ['recipeToggle', 'recipe-toggle'], ['recipeToggleText', 'recipe-toggle-text'],

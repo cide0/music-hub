@@ -191,7 +191,7 @@ The 9 classic pairs for the two-colour families: Black & White, White & Black, B
 
 ## The mold: building a vinyl
 
-The page has two columns: the mold with its preview, name and Press button on the left (on top on phones), and a panel on the right (below on phones) whose two tabs switch between the **Parts shelf** (as tall as the mold's column, about three rows of tiles, scrolling within; the panel keeps that height whatever it shows) and **Your pressings** ("Your pressings · 3"). The recipe runs across the full width under both, its layers side by side. The panel opens on the shelf; the chosen tab is remembered for the visit only.
+The page has two columns: the mold with its name as the heading (clicked to type one), its preview and Press button on the left (on top on phones), and a panel on the right (below on phones) whose two tabs switch between the **Parts shelf** (as tall as the mold's column, about three rows of tiles, scrolling within; the panel keeps that height whatever it shows) and **Your pressings** ("Your pressings · 3"). The recipe runs across the full width under both, its layers side by side. The panel opens on the shelf; the chosen tab is remembered for the visit only.
 
 &#91;embedded content: Pressing page layout on desktop · phones put the tabbed panel under the mold\]
 
@@ -237,13 +237,13 @@ Five spare copies trade up into one new random item. A spare copy is any copy of
 
 ### Adding to a pressed record
 
-Clicking a record in Your pressings loads it into the mold, with its Test Pressing label, a highlight on its card, and the mold's heading reading "Editing \<name>" with a **New vinyl** button beside it to go back. Pressed records are final, so everything already on it is locked: its parts can't be removed, turned or moved, and the base can't be swapped (a lock icon in their recipe cards instead of the ×, ⟲ / ⟳ and the drag handle). Parts from the shelf can still be added as long as the usual limits leave room: 6 layers at most, old and new together; a full mold refuses with the same shake (a record pressed before the limit keeps its extra layers but takes no more). New parts can be turned, moved up or down past the locked ones in their stack, and removed again; Remix only re-rolls the new ones.
+Clicking a record in Your pressings loads it into the mold, with its Test Pressing label, a highlight on its card, and the mold's heading showing just its name, with a **New vinyl** button beside it to go back. Pressed records are final, so everything already on it is locked: its parts can't be removed, turned or moved, and the base can't be swapped (a lock icon in their recipe cards instead of the ×, ⟲ / ⟳ and the drag handle). Parts from the shelf can still be added as long as the usual limits leave room: 6 layers at most, old and new together; a full mold refuses with the same shake (a record pressed before the limit keeps its extra layers but takes no more). New parts can be turned, moved up or down past the locked ones in their stack, and removed again; Remix only re-rolls the new ones.
 
 The button reads **Press again** and needs at least one new part. It costs 500 coins like any press, plays the same press animation, uses up the new parts, and updates the same record in Your pressings (same id, name and pressed date, the recipe grown); the result says "Updated in your pressings" with Press onto an album and Keep for later as usual.
 
 Switching back to New vinyl or to another record, or leaving the page, before pressing again puts the added parts back on the shelf; nothing is used up until the press. The new-vinyl draft stays stored as it was the whole time. Records already on an album can't be added to from the Collection; removed from the Collection, they are back in Your pressings and can be.
 
-While editing, the name field shows the record's name and renames it with the press, Clear takes off only the new parts, and the price is the same 500 coins. After pressing a new vinyl the mold empties for the next one; after Press again it stays on the updated record.
+While editing, a click on the heading renames the record straight away, Clear takes off only the new parts, and the price is the same 500 coins. After pressing a new vinyl the mold empties for the next one; after Press again it stays on the updated record.
 
 ## Press animation
 
@@ -286,7 +286,7 @@ With reduced motion the press plays only its final ping and the trade-up only it
 **Your pressings** (the right panel's second tab, "Your pressings · 3") holds the records that are pressed but not on an album yet, newest first. Each card: the record with its Test Pressing label, spinning on hover (on touch screens while its row crosses the middle of the screen, as on the Collection), its pattern behind the card's text like the Collection's cards, the name, "Pressed \<date>", the number of parts, and two actions; a click anywhere else on the card loads the record into the mold to add parts (see Adding to a pressed record). Every pressed record is final: it can't be melted down or taken apart, and its parts never come back.
 
 - **Press onto album** (primary): opens the shared album picker (`MusicHub.unbox.pickAlbum`, the album history newest first, searchable) with the hint "Your \<name> is pressed for one of the albums in your album history - its cover goes on the sleeve and the record's label." An empty history points to Albums, as in the Store.
-- **Rename:** the name field inline, Enter saves. Only here: once a record is on an album its name is fixed, and the Collection offers no rename. Removed from the Collection, it can be renamed in Your pressings again.
+- **Rename:** none on the card - loaded into the mold, a click on its heading renames it. Only here: once a record is on an album its name is fixed, and the Collection offers no rename. Removed from the Collection, it can be renamed in Your pressings again.
 
 When there is none: "Nothing pressed yet." A line at the end links the ones already on albums: "5 custom vinyls in your collection" → `/collection?filter=custom`.
 
@@ -311,7 +311,7 @@ Every part of Pressing is built for phones as well as desktop, as CLAUDE.md requ
 
 | Part | On phones (900px and narrower, where the navbar folds into the hamburger) |
 | --- | --- |
-| Page layout | One column: the mold first, then name and Press button, then the recipe list, then the tabbed panel. Nothing scrolls sideways except the shelf's tab row. |
+| Page layout | One column: the mold first (its name as the heading), then the Press button, then the recipe list, then the tabbed panel. Nothing scrolls sideways except the shelf's tab row. |
 | Mold | As wide as the screen minus the page padding (max 440px), so a 360px phone gets about a 328px record; the Test Pressing label and every shard stay legible at that size. |
 | Press button | Stays in view while building: it sticks to the bottom of the screen (above the safe area) whenever the mold's own button has scrolled away, with the 500-coin price on it. |
 | Recipe list | Collapsed to one line ("Recipe · 4 of 6 layers") that opens on tap; rows keep 44px touch targets for × and ⟲ / ⟳, and drag up or down after a short hold. |
@@ -405,6 +405,6 @@ Seven steps, built one at a time with a stop for testing after each, as CLAUDE.m
 2. **Parts and drawing:** `vinyl-parts.js`'s catalog and ids; `renderCustom` / `backdropCustom` / `renderAny` in `vinyl.js`: the catalog's patterns drawn over transparency, effects as layers, the 10 shard shapes. Checked on a temporary preview listing one of every type.
 3. **Earning:** `grant()` and its flight to the navbar's Pressing tab, the badge, the item sound and Settings' new "Item sound while playing an album" switch; the five sources (the four rating spots, attending a concert, a setlist on a playlist, every 10 minutes of listening, the wheel's Pressing Item slice in place of 750 coins); the `part:` keys; the one-off backfill.
 4. **The page and the mold:** route, tab, the right panel's Parts shelf / Your pressings tabs, shelf with tabs/search/New toggle and New labels, the collected count, trading up duplicates with its animation and sounds, the mold's sounds, drag and tap, slot limits, recipe list (turn, reorder), Remix, Clear, name, stored draft.
-5. **Pressing:** the press animation and its sounds, the 500-coin price, Your pressings with Rename, loading a pressed record into the mold to add parts and Press again.
+5. **Pressing:** the press animation and its sounds, the 500-coin price, Your pressings, renaming in the mold's heading, loading a pressed record into the mold to add parts and Press again.
 6. **Onto an album and the Collection:** the album picker flow and label drop, `store.vinyls` entry, the Collection's Custom filter, card, search, count and Play; removing a custom record sending it back to Your pressings; `pick()` / wheel / `isExclusive` skipping custom records.
 7. **Phones and docs:** everything in On phones, among it the mold above the panel, the shelf's tabs scrolling sideways, 44px targets, turning by the ⟲ / ⟳ buttons where dragging fights page scroll, the item flight landing on the hamburger button, checking the navbar still fits the extra tab on mid-size screens; PLAN.md, README, CLAUDE.md.

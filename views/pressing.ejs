@@ -14,8 +14,19 @@
                (pressing.js). -->
           <div class="pressing__build">
             <div class="section-header section-header--first mold__header">
-              <!-- "Editing <name>" while a pressed record is loaded to add parts to. -->
-              <h2 class="section-title mold__title" id="mold-title">New vinyl</h2>
+              <!-- The record's name - "New vinyl" until it's named, a loaded
+                   pressed record's own. A click turns it into the field
+                   below, in its place, to (re)name it (pressing.js). -->
+              <h2 class="section-title mold__title" id="mold-title">
+                <button type="button" class="mold__name mold__name--unnamed" id="mold-name" aria-label="Name your vinyl">
+                  <span class="mold__name-text" id="mold-name-text">New vinyl</span>
+                  <svg class="mold__name-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
+              </h2>
+              <input type="text" class="text-input mold__name-field" id="mold-name-field" maxlength="40"
+                autocomplete="off" spellcheck="false" aria-label="Name" hidden />
               <button type="button" class="button button--ghost mold__new" id="mold-new" hidden>New vinyl</button>
             </div>
 
@@ -49,9 +60,6 @@
             </div>
 
             <div class="press" id="press">
-              <label class="press__label" for="pressing-name">Name</label>
-              <input type="text" id="pressing-name" class="text-input press__name" maxlength="40"
-                placeholder="Name your vinyl" autocomplete="off" spellcheck="false" />
               <!-- The price must stay in sync with PRESS_PRICE in public/js/pressing.js. -->
               <button type="button" class="button button--primary press__button" id="press-button" disabled
                 aria-describedby="press-short">
