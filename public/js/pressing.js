@@ -107,6 +107,8 @@ window.MusicHub = window.MusicHub || {};
   // Whether the mold's name is being typed (its heading turned into a field).
   var naming = false;
   var spotlight = null;
+  // Your pressings' search, as typed.
+  var pressingsQuery = '';
   var offscreen = null;
   var NO_HOVER = window.matchMedia && window.matchMedia('(hover: none)').matches;
   // The part selected on the mold / in the recipe: { slot, index } or null.
@@ -3887,15 +3889,36 @@ window.MusicHub = window.MusicHub || {};
    * custom vinyls already in the Collection. Held while a deleted record's
    * card tears apart, so its gap only closes once the halves are gone.
    */
+  /** A name or search folded for matching: lower case, accents off. */
+  function foldText(text) {
+    return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  /** Whether the record's name holds every word of Your pressings' search. */
+  function nameMatches(record) {
+    var words = foldText(pressingsQuery).split(/\s+/).filter(Boolean);
+    var name = foldText(record.name);
+    return words.every(function (word) {
+      return name.indexOf(word) !== -1;
+    });
+  }
+
   function renderPressings() {
     if (tearingCards) {
       return;
     }
     var pressing = wallet.pressing();
-    var records = pressedRecords(pressing);
-    els.pressingsEmpty.hidden = records.length > 0;
+    var all = pressedRecords(pressing);
+    var records = all.filter(nameMatches);
+    els.pressingsEmpty.hidden = all.length > 0;
+    // The search only once there's something to search (kept while it's in use).
+    els.pressingsSearchBox.hidden = !all.length && !pressingsQuery;
+    var noMatch = all.length && !records.length ? 'No pressings match “' + pressingsQuery.trim() + '”.' : '';
+    els.pressingsNoMatch.textContent = noMatch;
+    els.pressingsNoMatch.hidden = !noMatch;
     var keep = {};
-    var nodes = records.map(function (record) {
+    // Every record keeps its card (built once); only the matching ones are listed.
+    all.forEach(function (record) {
       var card = cards[record.id];
       var sig = JSON.stringify([record.recipe, record.pressedAt]);
       if (card && card.sig !== sig) {
@@ -3908,7 +3931,9 @@ window.MusicHub = window.MusicHub || {};
       }
       paintCard(card, record);
       keep[record.id] = true;
-      return card.node;
+    });
+    var nodes = records.map(function (record) {
+      return cards[record.id].node;
     });
     Object.keys(cards).forEach(function (id) {
       if (!keep[id]) {
@@ -4281,6 +4306,18 @@ window.MusicHub = window.MusicHub || {};
       els.searchClear.hidden = !query;
       renderShelf();
     });
+    els.pressingsSearch.addEventListener('input', function () {
+      pressingsQuery = els.pressingsSearch.value;
+      els.pressingsSearchClear.hidden = !pressingsQuery;
+      renderPressings();
+    });
+    els.pressingsSearchClear.addEventListener('click', function () {
+      pressingsQuery = '';
+      els.pressingsSearch.value = '';
+      els.pressingsSearchClear.hidden = true;
+      renderPressings();
+      els.pressingsSearch.focus();
+    });
     els.searchClear.addEventListener('click', function () {
       query = '';
       els.search.value = '';
@@ -4357,6 +4394,8 @@ window.MusicHub = window.MusicHub || {};
       ['pressDock', 'press-dock'], ['pressDockButton', 'press-dock-button'], ['pressDockLabel', 'press-dock-label'],
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
       ['panelPressings', 'panel-pressings'], ['pressingsEmpty', 'pressings-empty'],
+      ['pressingsSearchBox', 'pressings-search-box'], ['pressingsSearch', 'pressings-search'],
+      ['pressingsSearchClear', 'pressings-search-clear'], ['pressingsNoMatch', 'pressings-no-match'],
       ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
       ['searchClear', 'shelf-search-clear'],
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],

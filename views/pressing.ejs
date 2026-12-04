@@ -290,7 +290,21 @@
             <div class="panel-tabs__panel" role="tabpanel" id="panel-pressings" aria-labelledby="tab-pressings" hidden>
               <!-- The pressed records not on an album yet, newest first: a
                    click on one loads it into the mold to add parts. -->
+              <!-- A search by name, over the list (shown once there's something to search). -->
+              <div class="pressings__search" id="pressings-search-box" hidden>
+                <label class="visually-hidden" for="pressings-search">Search your pressings</label>
+                <div class="input-clear">
+                  <input type="text" id="pressings-search" class="text-input" placeholder="Search by name"
+                    autocomplete="off" spellcheck="false" />
+                  <button type="button" class="input-clear__button" id="pressings-search-clear" aria-label="Clear search" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
               <p class="pressings__empty" id="pressings-empty">Nothing pressed yet.</p>
+              <p class="shelf__no-match" id="pressings-no-match" hidden></p>
               <div class="pressings__list" id="pressings-list"></div>
             </div>
           </div>

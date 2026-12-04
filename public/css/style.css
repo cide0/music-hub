@@ -8965,6 +8965,14 @@ button.recipe-row__layer::before {
   overflow-anchor: none;
 }
 
+.pressings__search {
+  margin-bottom: 0.875rem;
+}
+
+.pressings__search[hidden] {
+  display: none;
+}
+
 /*
  * Wide screens: the panel is exactly as tall as the mold's column beside
  * it (about three rows of tiles) - its own content never sizes the row
@@ -9020,11 +9028,20 @@ button.recipe-row__layer::before {
     flex: none;
   }
 
-  #panel-pressings {
+  /* The search stays put over the list, which scrolls under it - with
+     room round the cards for their hover and highlight. */
+  #panel-pressings > .pressings__list {
+    flex: 1;
+    min-height: 0;
     padding: 0.5rem;
     margin: -0.5rem;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+
+  /* Each card keeps its own height: the list scrolls rather than squeezing them. */
+  .pressings__list > * {
+    flex: none;
   }
 }
 
