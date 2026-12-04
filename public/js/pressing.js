@@ -555,13 +555,59 @@ window.MusicHub = window.MusicHub || {};
     status(parts.item(entry.part).name + (hide ? ' hidden on the mold' : ' shown again'));
   }
 
+  // The record coasting back upright after a stop: { disc, timer }, or null.
+  var settling = null;
+
+  /** The coast cut short: the record as it rests (upright), its turn back on its animation. */
+  function endSettle() {
+    if (!settling) {
+      return;
+    }
+    window.clearTimeout(settling.timer);
+    settling.disc.style.removeProperty('animation');
+    settling.disc.style.removeProperty('transform');
+    settling.disc.style.removeProperty('transition');
+    settling = null;
+    els.mold.classList.remove('mold--settling');
+  }
+
+  /**
+   * A stop: the record turns on from where it is to its next full turn,
+   * slowing down, so it rests upright as it was before it spun - its
+   * animation then starts over from there, still.
+   */
+  function settleSpin() {
+    var disc = els.moldRecord.querySelector('.vinyl__disc');
+    var matrix = disc && window.getComputedStyle(disc).transform;
+    var values = matrix && matrix !== 'none' ? matrix.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number) : null;
+    if (!values) {
+      return;
+    }
+    var at = Math.atan2(values[1], values[0]) * 180 / Math.PI;
+    at = (at + 360) % 360;
+    var left = 360 - at;
+    // A quarter-turn or more takes its time; a nudge is quick.
+    var seconds = Math.max(0.25, (left / 360) * 1.2);
+    disc.style.animation = 'none';
+    disc.style.transform = 'rotate(' + at.toFixed(2) + 'deg)';
+    void disc.offsetWidth;
+    disc.style.transition = 'transform ' + seconds.toFixed(2) + 's cubic-bezier(0.2, 0.6, 0.3, 1)';
+    disc.style.transform = 'rotate(360deg)';
+    els.mold.classList.add('mold--settling');
+    settling = { disc: disc, timer: window.setTimeout(endSettle, seconds * 1000 + 50) };
+  }
+
   /**
    * The record on the mold spinning or still (.mold--spinning in
-   * style.css), and the button saying which (.mold__spin--on) - like the wheel exclusives'
-   * preview.
+   * style.css), and the button saying which (.mold__spin--on) - like the
+   * wheel exclusives' preview, but a stop turns it back upright.
    */
   function toggleSpin() {
     spinning = !spinning;
+    endSettle();
+    if (!spinning) {
+      settleSpin();
+    }
     els.mold.classList.toggle('mold--spinning', spinning);
     els.spin.classList.toggle('mold__spin--on', spinning);
     var label = spinning ? 'Stop spinning' : 'Spin';
@@ -570,6 +616,8 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function renderMold() {
+    // A new record on the mold starts upright anyway.
+    endSettle();
     var recipe = draft.recipe;
     var record = moldRecord(recipe);
     // Standing still - only what a part's own drawing animates (lava, smoke) moves.

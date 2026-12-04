@@ -8338,8 +8338,10 @@ button.turntable__power:focus-visible {
   animation-play-state: running;
 }
 
-/* A selected part's outline can't follow it round: hidden while it spins. */
-.mold--spinning .mold__overlay {
+/* A selected part's outline can't follow it round: hidden while it spins,
+   and while it coasts back upright after a stop (pressing.js). */
+.mold--spinning .mold__overlay,
+.mold--settling .mold__overlay {
   visibility: hidden;
 }
 
