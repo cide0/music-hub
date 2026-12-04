@@ -1067,8 +1067,11 @@ window.MusicHub = window.MusicHub || {};
    */
   function clearMold() {
     if (editing) {
+      var id = editing.id;
+      var ghost = moldGhost();
       sound('unclack');
       exitEditing();
+      flyHome(ghost, recordHome(id));
       return;
     }
     draft = { name: null, recipe: emptyRecipe() };
@@ -1194,12 +1197,15 @@ window.MusicHub = window.MusicHub || {};
     turn.ghost.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)';
   }
 
-  /** The ghost gone (fading out unless `dropped`), the mold as it was. */
+  /**
+   * The mold as it was, the ghost gone - or, `dropped` off the mold,
+   * returned to fly home (null with reduced motion: gone at once).
+   */
   function hidePull(done, dropped) {
     var ghost = done.ghost;
     done.ghost = null;
     if (!ghost) {
-      return;
+      return null;
     }
     var node = pulledNode(done.pull);
     if (node) {
@@ -1208,14 +1214,133 @@ window.MusicHub = window.MusicHub || {};
     els.overlay.classList.remove('is-pulled');
     els.mold.classList.remove('is-pulling');
     document.documentElement.classList.remove('is-dragging-part');
-    if (!dropped || reducedMotion() || !ghost.animate) {
-      ghost.remove();
-    } else {
-      ghost.animate([
-        { opacity: 1, scale: 1 },
-        { opacity: 0, scale: 0.6 },
-      ], { duration: 220, easing: 'ease-in' }).onfinish = ghost.remove.bind(ghost);
+    if (dropped && !reducedMotion()) {
+      return ghost;
     }
+    ghost.remove();
+    return null;
+  }
+
+  /* Flying home: what left the mold lands where it went - a part on its
+     shelf tile, a pressed record on its Your pressings card - or, when
+     that isn't in view, on the tab it's under. */
+
+  /** Whether `node` shows on the screen (and inside `within`, a scroll box). */
+  function inView(node, within) {
+    if (!node || !node.isConnected) {
+      return false;
+    }
+    var box = node.getBoundingClientRect();
+    if (!box.width || box.bottom < 0 || box.top > window.innerHeight) {
+      return false;
+    }
+    if (within) {
+      var area = within.getBoundingClientRect();
+      var middle = box.top + box.height / 2;
+      return middle >= area.top && middle <= area.bottom;
+    }
+    return true;
+  }
+
+  /** A pop on `node`, restarted if it's still popping. */
+  function pop(node, name) {
+    if (!node || reducedMotion()) {
+      return;
+    }
+    node.classList.remove(name);
+    void node.offsetWidth;
+    node.classList.add(name);
+  }
+
+  /** Where the part `id` lands: { node, land }. */
+  function partHome(id) {
+    var tile = tiles[id] && tiles[id].node;
+    if (panel === 'shelf' && !trade && inView(tile, els.grid)) {
+      return { node: tile.querySelector('.part-tile__preview'), land: function () { pop(tile, 'part-tile--arrived'); } };
+    }
+    var item = parts.item(id);
+    var tab = item && els.shelfTabs.querySelector('[data-kind="' + item.kind + '"]');
+    if (panel === 'shelf' && !trade && inView(tab)) {
+      return { node: tab, land: function () { pop(tab, 'panel-tabs__tab--pop'); } };
+    }
+    return { node: els.tabShelf, land: function () { pop(els.tabShelf, 'panel-tabs__tab--pop'); } };
+  }
+
+  /** Where the pressed record `id` lands: { node, land }. */
+  function recordHome(id) {
+    var card = cards[id] && cards[id].node;
+    if (panel === 'pressings' && inView(card, els.panelPressings)) {
+      return {
+        node: card.querySelector('.pressing-card__record'),
+        land: function () { pop(card, 'pressing-card--highlight'); },
+      };
+    }
+    return { node: els.tabPressings, land: popTab };
+  }
+
+  /**
+   * `ghost` (a fixed .part-ghost) flies on a short arc from where it is to
+   * `home.node`, shrinking to its size, and lands with a click.
+   */
+  function flyHome(ghost, home) {
+    if (!ghost) {
+      return;
+    }
+    if (!home || !home.node) {
+      ghost.remove();
+      return;
+    }
+    var from = ghost.getBoundingClientRect();
+    var start = centreOf(from);
+    var size = Math.max(1, from.width);
+    var duration = 520;
+    var spin = ghost.classList.contains('part-ghost--record') ? 360 : 0;
+    var begun = null;
+    function frame(now) {
+      begun = begun === null ? now : begun;
+      var t = Math.min(1, (now - begun) / duration);
+      var e = t < 0.5 ? 2 * t * t : 1 - Math.pow(2 - 2 * t, 2) / 2;
+      // The target followed as it moves (the page scrolling, a tab popping).
+      var box = home.node.getBoundingClientRect();
+      var goal = centreOf(box);
+      var lift = { x: (start.x + goal.x) / 2, y: Math.min(start.y, goal.y) - 70 };
+      var x = (1 - e) * (1 - e) * start.x + 2 * (1 - e) * e * lift.x + e * e * goal.x;
+      var y = (1 - e) * (1 - e) * start.y + 2 * (1 - e) * e * lift.y + e * e * goal.y;
+      var end = Math.max(0.15, Math.min(1.2, Math.min(box.width, box.height) / size));
+      var scale = 1 + (end - 1) * e;
+      ghost.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) translate(-50%, -50%) '
+        + 'scale(' + scale.toFixed(3) + ') rotate(' + (spin * e).toFixed(0) + 'deg)';
+      ghost.style.opacity = t > 0.9 ? String(Math.max(0, (1 - t) / 0.1)) : '1';
+      if (t < 1) {
+        window.requestAnimationFrame(frame);
+        return;
+      }
+      ghost.remove();
+      sound('land');
+      if (home.land) {
+        home.land();
+      }
+    }
+    window.requestAnimationFrame(frame);
+  }
+
+  /** A ghost of the whole record in the mold, lying where it is - to fly it home. */
+  function moldGhost() {
+    if (reducedMotion()) {
+      return null;
+    }
+    var box = els.moldRecord.getBoundingClientRect();
+    var ghost = el('div', 'part-ghost part-ghost--record');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = box.width + 'px';
+    ghost.style.height = box.width + 'px';
+    var record = vinyl.renderCustom(draft.recipe);
+    vinyl.setPlaying(record, false);
+    ghost.appendChild(record);
+    document.body.appendChild(ghost);
+    var middle = centreOf(box);
+    ghost.style.transform = 'translate(' + middle.x + 'px, ' + middle.y + 'px) translate(-50%, -50%)';
+    return ghost;
   }
 
   var turn = null;
@@ -1293,17 +1418,20 @@ window.MusicHub = window.MusicHub || {};
     els.mold.classList.remove('is-turning');
     if (done.ghost) {
       var off = event.type === 'pointerup';
-      hidePull(done, off);
+      var ghost = hidePull(done, off);
       swallowMoldClick();
       if (!off) {
         if (done.turning) {
           showAngle(done.start);
         }
       } else if (done.pull.whole) {
+        var id = editing.id;
         sound('unclack');
         exitEditing();
+        flyHome(ghost, recordHome(id));
       } else {
         removeAt(done.pull.slot, done.pull.index);
+        flyHome(ghost, partHome(done.pull.id));
       }
       return;
     }

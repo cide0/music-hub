@@ -8108,7 +8108,8 @@ button.turntable__power:focus-visible {
   cursor: grabbing;
 }
 
-.part-ghost--record {
+/* A whole pressed record dragged off: bigger than a part. */
+.part-ghost.part-ghost--record {
   width: 120px;
   height: 120px;
 }
