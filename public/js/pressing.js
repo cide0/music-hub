@@ -601,6 +601,12 @@ window.MusicHub = window.MusicHub || {};
   function renderSelection() {
     var overlay = els.overlay;
     overlay.replaceChildren();
+    // An empty mold (only Standard Black) has no recipe card to select, and
+    // its own dashed ring already outlines it - Standard Black placed again,
+    // or the last part taken off with the base selected, selects nothing.
+    if (selected && !editing && isEmpty(draft.recipe)) {
+      selected = null;
+    }
     var entry = selectedEntry();
     var turns = !!(entry && canTurn(selected.slot, entry));
     els.mold.classList.toggle('mold--turnable', turns);
