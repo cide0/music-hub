@@ -762,10 +762,17 @@ window.MusicHub = window.MusicHub || {};
 
   var messageTimer = 0;
 
-  /** A drop refused: the mold (or `node`) shakes, two buzzes, and why - shown and read out. */
-  function refuse(text, node) {
+  /**
+   * A drop refused: the mold (or `node`) shakes, two buzzes, and why -
+   * shown and read out; `options.quiet`: only read out, nothing shown.
+   */
+  function refuse(text, node, options) {
     sound('refused');
-    MusicHub.notice.flash(els.message, text);
+    if (options && options.quiet) {
+      status(text);
+    } else {
+      MusicHub.notice.flash(els.message, text);
+    }
     var target = node || els.mold;
     if (!reducedMotion()) {
       target.classList.remove('is-shaking');
@@ -794,7 +801,7 @@ window.MusicHub = window.MusicHub || {};
   /**
    * Puts one copy of `id` in the mold, by the slot rules: a base replaces
    * the one there (back to the shelf) and never counts; MAX_PARTS layers
-   * over it, of any kinds, refused past that; the same effect only once. Its
+   * over it, of any kinds, refused past that (a buzz and a shake, no text); the same effect only once. Its
    * seed is rolled now; it goes on top of every layer and is selected.
    */
   function add(id, tile) {
@@ -816,7 +823,8 @@ window.MusicHub = window.MusicHub || {};
     }
     // The base never counts: a new one only swaps the one there.
     if (slot !== 'base' && layerCount(recipe) >= MAX_PARTS) {
-      refuse(MAX_PARTS + ' layers max');
+      // Past the limit: only the buzz and the shake (read out, not shown).
+      refuse(MAX_PARTS + ' layers max', null, { quiet: true });
       return;
     }
     if (slot === 'base') {
