@@ -5166,8 +5166,8 @@ textarea.text-input {
   pointer-events: none;
 }
 
-/* Metal, see-through and glossy candy records catch far more light. */
-.vinyl--metallic .vinyl__sheen,
+/* See-through and glossy candy records catch far more light. (Metal's
+   light is its own reflection, .vinyl--metallic::after.) */
 .vinyl--translucent .vinyl__sheen,
 .vinyl--glossy .vinyl__sheen {
   opacity: 1;
@@ -5196,8 +5196,8 @@ textarea.text-input {
       color-mix(in srgb, var(--color-black) 22%, transparent) 1.7%,
       transparent 2.1% 2.6%),
     conic-gradient(from 312deg,
-      color-mix(in srgb, var(--color-text) 60%, transparent) 0deg,
-      color-mix(in srgb, var(--color-text) 25%, transparent) 9deg,
+      color-mix(in srgb, var(--color-text) 22%, transparent) 0deg,
+      color-mix(in srgb, var(--color-text) 8%, transparent) 9deg,
       transparent 28deg,
       color-mix(in srgb, var(--color-black) 55%, transparent) 64deg 104deg,
       transparent 140deg,
@@ -5207,8 +5207,8 @@ textarea.text-input {
       transparent 218deg,
       color-mix(in srgb, var(--color-black) 55%, transparent) 250deg 292deg,
       transparent 330deg,
-      color-mix(in srgb, var(--color-text) 25%, transparent) 351deg,
-      color-mix(in srgb, var(--color-text) 60%, transparent) 360deg),
+      color-mix(in srgb, var(--color-text) 8%, transparent) 351deg,
+      color-mix(in srgb, var(--color-text) 22%, transparent) 360deg),
     radial-gradient(circle closest-side,
       transparent 0 60%,
       color-mix(in srgb, var(--color-black) 30%, transparent) 100%);
