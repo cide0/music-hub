@@ -1031,6 +1031,23 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
+   * A card's own remix: only that pattern's, shard's or effect's seed
+   * rolled again - the row updated in place, so its button keeps focus.
+   */
+  function remixAt(slot, index) {
+    var entry = entryAt(slot, index);
+    if (!entry || !turnable(slot) || isLocked(slot, entry)) {
+      return;
+    }
+    entry.seed = newSeed();
+    saveDraft();
+    sound('rattle');
+    renderMold();
+    updateRow(slot, index);
+    status(parts.item(entry.part).name + ' remixed');
+  }
+
+  /**
    * Clear: everything back to the shelf, the name back to the automatic
    * one - or, on a pressed record, only the parts added to it.
    */
@@ -1238,6 +1255,10 @@ window.MusicHub = window.MusicHub || {};
     right: '<path d="M21 12a9 9 0 1 1-3-6.7" /><polyline points="21 3 21 8 16 8" />',
     remove: '<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />',
+    // The dice, as on the mold's Remix button.
+    remix: '<rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.2" fill="currentColor" />'
+      + '<circle cx="16" cy="8" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" />'
+      + '<circle cx="8" cy="16" r="1.2" fill="currentColor" /><circle cx="16" cy="16" r="1.2" fill="currentColor" />',
   };
 
   function rowPreview(slot, entry) {
@@ -1304,7 +1325,9 @@ window.MusicHub = window.MusicHub || {};
       return row;
     }
     if (turnable(slot)) {
+      // ⟲, its own remix, ⟳.
       tools.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
+      tools.appendChild(iconButton('Remix ' + item.name, ICONS.remix, { 'data-remix': '' }));
       tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
     // The whole card drags to another layer - where there's another part
@@ -1391,6 +1414,10 @@ window.MusicHub = window.MusicHub || {};
     }
     if (button.hasAttribute('data-remove')) {
       removeAt(slot, index);
+      return;
+    }
+    if (button.hasAttribute('data-remix')) {
+      remixAt(slot, index);
       return;
     }
     if (button.dataset.turn) {
