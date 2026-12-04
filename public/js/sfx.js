@@ -148,7 +148,7 @@ window.MusicHub = window.MusicHub || {};
 
   /*
    * The Pressing page's own sounds (pressing.js): the mold's - a part
-   * seating, a drop refused, the tick of turning, Remix's swirl - the
+   * seating, a drop refused, the tick of turning, Remix's dice - the
    * trade-up's steps and the record press's. Each gets its context from
    * the wallet, so Sound effects off plays nothing; each that fails is
    * only logged.
@@ -287,19 +287,40 @@ window.MusicHub = window.MusicHub || {};
       });
     },
     /**
-     * Remix: a soft swirl - an airy whoosh rising under a quick run of
-     * four music-box notes up the pentatonic scale, starting on a random
-     * one so no two remixes sound quite alike.
+     * Remix: two dice shaken in a cup and thrown. Two shakes - each a
+     * hollow thock of the cup with the dice clacking against it - then
+     * the dice hit the table and bounce, quicker and quieter, till they
+     * settle. Every clack a short bright tick with a little wooden tok,
+     * each die its own pitch, the timing a bit different every time.
      */
-    swirl: function () {
-      run('swirl', function (ctx, at) {
-        noise(ctx, at, 0.34, 'bandpass', 500, 1.2, 0.045, 0.12, 2800);
-        var scale = [523, 587, 659, 784, 880, 1047, 1175, 1319];
-        var first = Math.floor(Math.random() * 4);
-        // Three steps up, then a skip to land a little higher.
-        [0, 1, 2, 4].forEach(function (step, i) {
-          musicBox(ctx, at + 0.04 + i * 0.05, scale[first + step], 0.038 - i * 0.004, 0.5);
+    dice: function () {
+      run('dice', function (ctx, at) {
+        var dice = [2700 * (0.94 + Math.random() * 0.12), 3500 * (0.94 + Math.random() * 0.12)];
+        function clack(when, level, die) {
+          var pitch = dice[die] * (0.96 + Math.random() * 0.08);
+          noise(ctx, when, 0.009 + Math.random() * 0.006, 'bandpass', pitch, 5, 0.45 * level, 0.0005);
+          tone(ctx, when, pitch * 0.55, pitch * 0.53, 0.1 * level, 0.022);
+        }
+        // The shakes: the cup's hollow body, the dice rattling inside it.
+        [0, 0.13].forEach(function (shake, s) {
+          var start = at + shake;
+          noise(ctx, start, 0.05, 'lowpass', 520, 1, 0.16, 0.004);
+          for (var i = 0; i < 5; i += 1) {
+            clack(start + 0.006 + i * 0.012 + Math.random() * 0.008, (0.55 - i * 0.07) * (s ? 0.9 : 1), i % 2);
+          }
         });
+        // The throw: a thud on the table, then the bounces, closing up.
+        var land = at + 0.3;
+        noise(ctx, land, 0.04, 'lowpass', 260, 1, 0.14, 0.002);
+        var gap = 0.075;
+        var t = land;
+        for (var b = 0; b < 6; b += 1) {
+          var level = 0.9 * Math.pow(0.72, b);
+          clack(t, level, 0);
+          clack(t + 0.012 + Math.random() * 0.02, level * 0.85, 1);
+          t += gap * (0.9 + Math.random() * 0.2);
+          gap *= 0.68;
+        }
       });
     },
     /**
