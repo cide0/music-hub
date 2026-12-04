@@ -98,6 +98,10 @@ window.MusicHub = window.MusicHub || {};
   var NO_HOVER = window.matchMedia && window.matchMedia('(hover: none)').matches;
   // The part selected on the mold / in the recipe: { slot, index } or null.
   var selected = null;
+  // Selected only because it was just added (not picked on the mold or in
+  // the recipe): a finger on the mold then still scrolls the page rather
+  // than turning it.
+  var autoSelected = false;
   // The panel's tab ('shelf' | 'pressings') and the shelf's - for this visit only.
   var panel = 'shelf';
   var category = 'base';
@@ -497,6 +501,9 @@ window.MusicHub = window.MusicHub || {};
     var entry = selectedEntry();
     var turns = !!(entry && canTurn(selected.slot, entry));
     els.mold.classList.toggle('mold--turnable', turns);
+    // On a touch screen, dragging round the mold turns the part only once
+    // it's been picked - otherwise the finger scrolls the page.
+    els.mold.classList.toggle('mold--grip', turns && !autoSelected);
     if (!entry) {
       return;
     }
@@ -532,6 +539,7 @@ window.MusicHub = window.MusicHub || {};
 
   function select(slot, index, options) {
     selected = slot ? { slot: slot, index: index } : null;
+    autoSelected = false;
     renderSelection();
     markSelected();
     if (selected && options && options.focusRow) {
@@ -613,6 +621,7 @@ window.MusicHub = window.MusicHub || {};
       recipe[slot].push(entry);
     }
     selected = { slot: slot, index: slot === 'base' ? 0 : recipe[slot].length - 1 };
+    autoSelected = true;
     // The tile's New label goes with its first copy placed, in the same write.
     if (!item.standard) {
       placed[id] = true;
@@ -671,6 +680,7 @@ window.MusicHub = window.MusicHub || {};
     var entry = list.splice(index, 1)[0];
     list.splice(to, 0, entry);
     selected = { slot: slot, index: to };
+    autoSelected = false;
     saveDraft();
     sound('clack');
     renderMold();
@@ -823,7 +833,8 @@ window.MusicHub = window.MusicHub || {};
       x: event.clientX,
       y: event.clientY,
       turning: false,
-      can: !!(entry && canTurn(selected.slot, entry)),
+      can: !!(entry && canTurn(selected.slot, entry))
+        && (event.pointerType !== 'touch' || els.mold.classList.contains('mold--grip')),
       from: entry && entry.angle ? entry.angle : 0,
       at: angleAt(event.clientX, event.clientY),
       angle: entry && entry.angle ? entry.angle : 0,
@@ -877,6 +888,10 @@ window.MusicHub = window.MusicHub || {};
     }
     if (event.type === 'pointerup') {
       selectAt(event.clientX, event.clientY);
+      // On phones the recipe opens with it, for the ⟲ / ⟳ in its row.
+      if (selected && PHONE.matches) {
+        openRecipe(true);
+      }
     }
   }
 
@@ -967,9 +982,12 @@ window.MusicHub = window.MusicHub || {};
     text.appendChild(el('span', 'recipe-row__name', item.name));
     text.appendChild(el('span', 'recipe-row__meta', rowMeta(slot, entry)));
     pick.appendChild(text);
-    pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/·/g, ','));
+    pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/ ·/g, ','));
     row.appendChild(pick);
 
+    // Turn and move (on phones only shown in the selected row, on a line of
+    // their own), then the ×.
+    var tools = el('div', 'recipe-row__tools');
     var actions = el('div', 'recipe-row__actions');
     if (isLocked(slot, entry)) {
       // Pressed: a lock where the turn, move and remove buttons would be.
@@ -985,19 +1003,22 @@ window.MusicHub = window.MusicHub || {};
       return row;
     }
     if (turnable(slot)) {
-      actions.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
-      actions.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
+      tools.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
+      tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
     if (slot !== 'base') {
       var up = iconButton('Move ' + item.name + ' up', ICONS.up, { 'data-move': 'up' });
       up.disabled = index >= draft.recipe[slot].length - 1;
       var down = iconButton('Move ' + item.name + ' down', ICONS.down, { 'data-move': 'down' });
       down.disabled = index <= 0;
-      actions.appendChild(up);
-      actions.appendChild(down);
+      tools.appendChild(up);
+      tools.appendChild(down);
     }
     if (!item.standard) {
       actions.appendChild(iconButton('Send ' + item.name + ' back to the shelf', ICONS.remove, { 'data-remove': '' }));
+    }
+    if (tools.children.length) {
+      row.appendChild(tools);
     }
     row.appendChild(actions);
     return row;
@@ -1019,6 +1040,15 @@ window.MusicHub = window.MusicHub || {};
     els.recipe.replaceChildren.apply(els.recipe, rows);
     els.recipeEmpty.hidden = !empty;
     els.recipeTitle.textContent = empty ? 'Recipe' : 'Recipe · ' + plural(rows.length, 'layer', 'layers');
+    els.recipeToggleText.textContent = els.recipeTitle.textContent;
+  }
+
+  /* On phones the recipe is one line ("Recipe · 7 layers") that opens on a tap. */
+  var PHONE = window.matchMedia ? window.matchMedia('(max-width: 900px)') : { matches: false };
+
+  function openRecipe(open) {
+    els.recipeSection.classList.toggle('recipe--open', open);
+    els.recipeToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   /** The selected row marked (and only it), without rebuilding the list. */
@@ -1041,7 +1071,7 @@ window.MusicHub = window.MusicHub || {};
     preview.replaceWith(rowPreview(slot, entry));
     row.querySelector('.recipe-row__meta').textContent = rowMeta(slot, entry);
     var item = parts.item(entry.part);
-    row.querySelector('.recipe-row__select').setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/·/g, ','));
+    row.querySelector('.recipe-row__select').setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/ ·/g, ','));
   }
 
   function onRecipeClick(event) {
@@ -1090,6 +1120,49 @@ window.MusicHub = window.MusicHub || {};
     els.pressShort.hidden = !short;
     els.pressLabel.textContent = editing ? 'Press again' : 'Press vinyl';
     els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy;
+    // The phones' copy stuck to the bottom of the screen, in step with it.
+    els.pressDock.classList.toggle('press--short', short);
+    els.pressDockLabel.textContent = els.pressLabel.textContent;
+    els.pressDockButton.disabled = els.pressButton.disabled;
+  }
+
+  /*
+   * On phones, Press vinyl stays in view while building: the copy in the
+   * dock shows whenever the button itself is off the screen (or under the
+   * sticky navbar), checked as the page scrolls or changes size.
+   */
+  function watchPressButton() {
+    var navbar = document.querySelector('.navbar');
+    var queued = false;
+    function update() {
+      queued = false;
+      var show = false;
+      if (PHONE.matches && els.pressButton.offsetParent) {
+        var rect = els.pressButton.getBoundingClientRect();
+        var top = navbar ? navbar.getBoundingClientRect().bottom : 0;
+        show = rect.top < top || rect.bottom > window.innerHeight;
+      }
+      if (els.pressDock.hidden === show) {
+        els.pressDock.hidden = !show;
+        document.documentElement.classList.toggle('has-press-dock', show);
+      }
+    }
+    function queue() {
+      if (!queued) {
+        queued = true;
+        window.requestAnimationFrame(update);
+      }
+    }
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    if (PHONE.addEventListener) {
+      PHONE.addEventListener('change', queue);
+    }
+    // The page's height changes under it too (the recipe opening, the panel's tabs).
+    if (window.ResizeObserver) {
+      new ResizeObserver(queue).observe(document.body);
+    }
+    update();
   }
 
   /**
@@ -2080,6 +2153,11 @@ window.MusicHub = window.MusicHub || {};
     var ghost = el('div', 'part-ghost' + (parts.isShard(drag.id) ? ' part-ghost--shard' : ''));
     ghost.setAttribute('aria-hidden', 'true');
     ghost.appendChild(vinyl.renderPart(drag.id));
+    if (drag.touch) {
+      // The tile cuts long names short: picked up by a long press, the
+      // full name shows above the finger.
+      ghost.appendChild(el('span', 'part-ghost__name', parts.item(drag.id).name));
+    }
     document.body.appendChild(ghost);
     drag.ghost = ghost;
     document.documentElement.classList.add('is-dragging-part');
@@ -2088,6 +2166,15 @@ window.MusicHub = window.MusicHub || {};
 
   function moveGhost(x, y) {
     drag.ghost.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)';
+    var label = drag.ghost.querySelector('.part-ghost__name');
+    if (label) {
+      // Kept on the screen near its edges.
+      var half = label.offsetWidth / 2;
+      var room = document.documentElement.clientWidth;
+      var left = x - half;
+      var shift = Math.max(8, Math.min(left, room - 8 - half * 2)) - left;
+      label.style.translate = 'calc(-50% + ' + Math.round(shift) + 'px) 0';
+    }
     els.mold.classList.toggle('mold--over', overMold(x, y));
   }
 
@@ -3159,6 +3246,10 @@ window.MusicHub = window.MusicHub || {};
       }
     });
     els.pressButton.addEventListener('click', press);
+    els.pressDockButton.addEventListener('click', press);
+    els.recipeToggle.addEventListener('click', function () {
+      openRecipe(!els.recipeSection.classList.contains('recipe--open'));
+    });
     els.moldNew.addEventListener('click', exitEditing);
 
     // The press dialog: Escape, the X and a click outside do nothing while
@@ -3311,6 +3402,8 @@ window.MusicHub = window.MusicHub || {};
       ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['name', 'pressing-name'],
       ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
       ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],
+      ['recipeSection', 'recipe'], ['recipeToggle', 'recipe-toggle'], ['recipeToggleText', 'recipe-toggle-text'],
+      ['pressDock', 'press-dock'], ['pressDockButton', 'press-dock-button'], ['pressDockLabel', 'press-dock-label'],
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
       ['panelPressings', 'panel-pressings'], ['pressingsCount', 'pressings-count'], ['pressingsEmpty', 'pressings-empty'],
       ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
@@ -3358,6 +3451,7 @@ window.MusicHub = window.MusicHub || {};
     bind();
     showPanel('shelf');
     renderAll();
+    watchPressButton();
   });
 
   MusicHub.pressing = {

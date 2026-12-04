@@ -60,6 +60,16 @@
               </button>
               <p class="press__short" id="press-short" hidden>Not enough coins</p>
             </div>
+            <!-- On phones: Press vinyl stuck to the bottom of the screen
+                 whenever the button above has scrolled away (pressing.js
+                 shows it and keeps it in step with that one). -->
+            <div class="press-dock" id="press-dock" hidden>
+              <button type="button" class="button button--primary press__button" id="press-dock-button" disabled tabindex="-1"
+                aria-hidden="true">
+                <span id="press-dock-label">Press vinyl</span> <span aria-hidden="true">·</span>
+                <span class="price"><svg class="coin" aria-hidden="true"><use href="#coin-icon" /></svg><span class="price__value">500</span></span>
+              </button>
+            </div>
             <script>
               /*
                * Greyed out from the first paint when the coins don't reach,
@@ -83,10 +93,21 @@
               })();
             </script>
 
-            <section class="recipe" aria-labelledby="recipe-title">
+            <section class="recipe" id="recipe" aria-labelledby="recipe-title">
               <h3 class="recipe__title" id="recipe-title">Recipe</h3>
-              <p class="recipe__empty" id="recipe-empty">Nothing in the mold yet - only Standard Black.</p>
-              <ol class="recipe__list" id="recipe-list"></ol>
+              <!-- On phones the recipe folds into this one line ("Recipe · 7
+                   layers") and opens on a tap; pressing.js keeps its text
+                   in step with the heading's. -->
+              <button type="button" class="recipe__toggle" id="recipe-toggle" aria-expanded="false" aria-controls="recipe-body">
+                <span id="recipe-toggle-text">Recipe</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="recipe__body" id="recipe-body">
+                <p class="recipe__empty" id="recipe-empty">Nothing in the mold yet - only Standard Black.</p>
+                <ol class="recipe__list" id="recipe-list"></ol>
+              </div>
             </section>
           </div>
 
