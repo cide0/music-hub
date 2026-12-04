@@ -135,8 +135,8 @@
             </div>
 
             <div class="panel-tabs__panel shelf" role="tabpanel" id="panel-shelf" aria-labelledby="tab-shelf">
-              <div class="shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
-
+              <!-- Search, Trade up and the collected count (top right), over
+                   the category tabs. -->
               <div class="shelf__toolbar" id="shelf-toolbar">
                 <div class="shelf__search">
                   <label class="visually-hidden" for="shelf-search">Search your parts</label>
@@ -151,15 +151,16 @@
                   </div>
                 </div>
                 <div class="shelf__meta">
-                  <span class="toolbar__meta" id="shelf-collected"></span>
-                  <div class="filter-group" role="group" aria-label="Show">
-                    <button type="button" class="filter-button" id="shelf-new" aria-pressed="false" disabled>New</button>
-                  </div>
                   <button type="button" class="button shelf__trade-open" id="trade-open" disabled
                     aria-describedby="trade-needs">Trade up</button>
                   <span class="shelf__trade-needs" id="trade-needs">Needs 5 spare copies</span>
+                  <span class="toolbar__meta shelf__collected" id="shelf-collected"></span>
                 </div>
               </div>
+
+              <!-- New (everything new on this visit), then the categories
+                   (pressing.js). -->
+              <div class="shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
 
               <!-- Trading up: five spare copies into one new random item. -->
               <div class="trade" id="trade" hidden>
@@ -190,9 +191,6 @@
                    click on one loads it into the mold to add parts. -->
               <p class="pressings__empty" id="pressings-empty">Nothing pressed yet.</p>
               <div class="pressings__list" id="pressings-list"></div>
-              <p class="pressings__collection" id="pressings-collection" hidden>
-                <a class="page-link" href="/collection?filter=custom" id="pressings-collection-link"></a>
-              </p>
             </div>
           </div>
         </div>

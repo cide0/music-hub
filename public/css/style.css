@@ -8593,14 +8593,6 @@ button.turntable__power:focus-visible {
   flex: none;
 }
 
-.shelf__tab-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.shelf__tab-new {
-  color: var(--item-shard-gold);
-}
-
 .shelf__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -8637,6 +8629,11 @@ button.turntable__power:focus-visible {
 
 .shelf__trade-needs[hidden] {
   display: none;
+}
+
+.shelf__collected {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .shelf__empty,
@@ -9389,15 +9386,6 @@ button.turntable__power:focus-visible {
 .pressing-card__actions .button {
   min-height: 40px;
   padding: 0.25rem 0.875rem;
-}
-
-.pressings__collection {
-  margin: 1rem 0 0;
-  text-align: center;
-}
-
-.pressings__collection[hidden] {
-  display: none;
 }
 
 /* ---- The record press: a dialog like the Mystery Vinyl's unboxing. */

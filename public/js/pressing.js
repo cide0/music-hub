@@ -6,8 +6,8 @@
  * the blank Test Pressing label), still; Remix and Clear; its name; Press
  * vinyl; and the recipe - everything placed, top layer first, to select,
  * turn, move up or down its stack, or send back. Right, a panel with two
- * tabs: the parts shelf (category tabs, search, the New toggle, the
- * collected count, Trade up, a tile per item) and Your pressings.
+ * tabs: the parts shelf (search, Trade up, the collected count, the
+ * category tabs - New first - and a tile per item) and Your pressings.
  *
  * The half-built record is the draft, stored in store.pressing.draft as it
  * changes ({ name, recipe }, name null while it's the automatic one), so
@@ -52,6 +52,10 @@ window.MusicHub = window.MusicHub || {};
     { kind: 'effect', label: 'Effects', one: 'effect', many: 'effects' },
     { kind: 'shard', label: 'Shards', one: 'shard', many: 'shards' },
   ];
+  // The shelf's tabs: New (every item new on this visit, whatever its
+  // kind) and then the categories.
+  var NEW_TAB = { kind: 'new', label: 'New', one: 'new item', many: 'new items' };
+  var TABS = [NEW_TAB].concat(CATEGORIES);
   var NAME_MAX = 40;
   // Turning: dragging snaps to this (Shift: free), the ⟲ / ⟳ buttons turn
   // by STEP, an arrow key by KEY_STEP (Shift: STEP); a tick at every STEP.
@@ -104,7 +108,6 @@ window.MusicHub = window.MusicHub || {};
   var panel = 'shelf';
   var category = 'base';
   var query = '';
-  var onlyNew = false;
   /*
    * The New labels. `visitNew`: the copies new on this visit, by id (the
    * tags shown, and what sorts first); `placed`: ids whose tag went as a
@@ -2158,7 +2161,7 @@ window.MusicHub = window.MusicHub || {};
   /* ------------------------------------------------------------- shelf */
 
   function categoryOf(kind) {
-    return CATEGORIES.filter(function (entry) {
+    return TABS.filter(function (entry) {
       return entry.kind === kind;
     })[0];
   }
@@ -2195,12 +2198,13 @@ window.MusicHub = window.MusicHub || {};
     return byKind;
   }
 
-  /** New first, then catalog order. */
+  /** New first, then by category, then catalog order. */
   function sortItems(list) {
+    var rank = CATEGORIES.map(function (cat) { return cat.kind; });
     return list.sort(function (a, b) {
       var newA = visitNew[a.id] ? 1 : 0;
       var newB = visitNew[b.id] ? 1 : 0;
-      return (newB - newA) || (a.order - b.order);
+      return (newB - newA) || (rank.indexOf(a.kind) - rank.indexOf(b.kind)) || (a.order - b.order);
     });
   }
 
@@ -2294,16 +2298,9 @@ window.MusicHub = window.MusicHub || {};
     tile.node.setAttribute('aria-label', item.name + ', ' + spoken + (fresh ? ', new' : ''));
   }
 
-  function renderCategoryTabs(byKind, pressing, words) {
-    var tabs = CATEGORIES.map(function (cat) {
-      var copies = 0;
-      var fresh = 0;
-      byKind[cat.kind].forEach(function (item) {
-        if (matches(item, words)) {
-          copies += pressing.parts[item.id] || 0;
-          fresh += newCount(item.id);
-        }
-      });
+  /** The tabs, their names only: New, Bases, Patterns, Effects, Shards. */
+  function renderCategoryTabs() {
+    TABS.forEach(function (cat) {
       var button = els.shelfTabs.querySelector('[data-kind="' + cat.kind + '"]');
       if (!button) {
         button = el('button', 'filter-button shelf__tab');
@@ -2318,17 +2315,9 @@ window.MusicHub = window.MusicHub || {};
       button.classList.toggle('filter-button--active', active);
       button.setAttribute('aria-selected', active ? 'true' : 'false');
       button.tabIndex = active ? 0 : -1;
-      button.replaceChildren(
-        document.createTextNode(cat.label + ' '),
-        el('span', 'shelf__tab-count', format(copies)),
-      );
-      if (fresh) {
-        button.appendChild(el('span', 'shelf__tab-new', ' · ' + format(fresh) + ' new'));
-      }
-      return { kind: cat.kind, fresh: fresh };
+      button.textContent = cat.label;
     });
     els.grid.setAttribute('aria-labelledby', 'shelf-tab-' + category);
-    return tabs;
   }
 
   /** The shelf as it stands: tabs, counts, tiles - or the trade-up's spares. */
@@ -2346,21 +2335,11 @@ window.MusicHub = window.MusicHub || {};
     }).length;
     els.collected.textContent = format(collected) + ' of ' + format(parts.counts.total) + ' collected';
 
-    var anyNew = Object.keys(visitNew).some(function (id) {
-      return newCount(id) > 0 && pressing.parts[id];
-    });
-    if (!anyNew && onlyNew) {
-      onlyNew = false;
-    }
-    els.newToggle.disabled = !anyNew;
-    els.newToggle.classList.toggle('filter-button--active', onlyNew);
-    els.newToggle.setAttribute('aria-pressed', onlyNew ? 'true' : 'false');
-
     var spares = totalSpare(pressing, use);
     els.tradeOpen.disabled = spares < TRADE_SIZE || trading;
     els.tradeNeeds.hidden = spares >= TRADE_SIZE;
 
-    renderCategoryTabs(byKind, pressing, words);
+    renderCategoryTabs();
 
     var list;
     if (trade) {
@@ -2376,11 +2355,22 @@ window.MusicHub = window.MusicHub || {};
       list.sort(function (a, b) {
         return a.order - b.order;
       });
+    } else if (category === NEW_TAB.kind) {
+      // Everything new on this visit, whatever its kind.
+      list = [];
+      CATEGORIES.forEach(function (cat) {
+        byKind[cat.kind].forEach(function (item) {
+          if (matches(item, words) && newCount(item.id) > 0) {
+            list.push(item);
+          }
+        });
+      });
+      sortItems(list);
     } else {
       list = sortItems(byKind[category].filter(function (item) {
-        return matches(item, words) && (!onlyNew || newCount(item.id) > 0);
+        return matches(item, words);
       }));
-      if (category === 'base' && !onlyNew && matches(parts.item(STANDARD), words)) {
+      if (category === 'base' && matches(parts.item(STANDARD), words)) {
         list.unshift(parts.item(STANDARD));
       }
     }
@@ -2396,7 +2386,7 @@ window.MusicHub = window.MusicHub || {};
     var noMatch = '';
     if (!trade && !list.length) {
       noMatch = words.length ? 'No ' + cat.many + ' match “' + query.trim() + '”.'
-        : onlyNew ? 'No new ' + cat.many + '.'
+        : category === NEW_TAB.kind ? 'Nothing new right now.'
           : anyItems ? 'No ' + cat.many + ' yet.' : '';
     }
     els.noMatch.textContent = noMatch;
@@ -2404,21 +2394,21 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function onShelfTabsKey(event) {
-    var index = CATEGORIES.map(function (cat) { return cat.kind; }).indexOf(category);
+    var index = TABS.map(function (cat) { return cat.kind; }).indexOf(category);
     var next = index;
     if (event.key === 'ArrowRight') {
-      next = (index + 1) % CATEGORIES.length;
+      next = (index + 1) % TABS.length;
     } else if (event.key === 'ArrowLeft') {
-      next = (index - 1 + CATEGORIES.length) % CATEGORIES.length;
+      next = (index - 1 + TABS.length) % TABS.length;
     } else if (event.key === 'Home') {
       next = 0;
     } else if (event.key === 'End') {
-      next = CATEGORIES.length - 1;
+      next = TABS.length - 1;
     } else {
       return;
     }
     event.preventDefault();
-    showCategory(CATEGORIES[next].kind);
+    showCategory(TABS[next].kind);
     els.shelfTabs.querySelector('[data-kind="' + category + '"]').focus();
   }
 
@@ -2810,7 +2800,6 @@ window.MusicHub = window.MusicHub || {};
       query = '';
       els.search.value = '';
       els.searchClear.hidden = true;
-      onlyNew = false;
       renderAll();
       var tile = tiles[result] && tiles[result].node;
       if (tile && tile.isConnected) {
@@ -3240,11 +3229,6 @@ window.MusicHub = window.MusicHub || {};
     if (!same) {
       els.pressingsList.replaceChildren.apply(els.pressingsList, nodes);
     }
-    var custom = wallet.vinyls().filter(function (entry) {
-      return entry.custom === true;
-    }).length;
-    els.pressingsCollection.hidden = !custom;
-    els.pressingsCollectionLink.textContent = plural(custom, 'custom vinyl', 'custom vinyls') + ' in your collection';
   }
 
   function dropCard(id) {
@@ -3537,10 +3521,6 @@ window.MusicHub = window.MusicHub || {};
       renderShelf();
       els.search.focus();
     });
-    els.newToggle.addEventListener('click', function () {
-      onlyNew = !onlyNew;
-      renderShelf();
-    });
     els.grid.addEventListener('pointerdown', onTileDown);
     els.grid.addEventListener('click', onTileClick);
     els.grid.addEventListener('contextmenu', function (event) {
@@ -3605,13 +3585,12 @@ window.MusicHub = window.MusicHub || {};
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
       ['panelPressings', 'panel-pressings'], ['pressingsEmpty', 'pressings-empty'],
       ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
-      ['searchClear', 'shelf-search-clear'], ['collected', 'shelf-collected'], ['newToggle', 'shelf-new'],
+      ['searchClear', 'shelf-search-clear'], ['collected', 'shelf-collected'],
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
       ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
       ['moldTitle', 'mold-title'], ['moldNew', 'mold-new'], ['pressLabel', 'press-label'],
-      ['pressingsList', 'pressings-list'], ['pressingsCollection', 'pressings-collection'],
-      ['pressingsCollectionLink', 'pressings-collection-link'],
+      ['pressingsList', 'pressings-list'],
       ['pressDialog', 'press-dialog'], ['pressClose', 'press-close'], ['pressStage', 'press-stage'],
       ['pressMelt', 'press-melt'], ['pressDisc', 'press-disc'], ['pressRecord', 'press-record'], ['pressHeat', 'press-heat'],
       ['pressSheen', 'press-sheen'], ['pressFlash', 'press-flash'], ['pressFlashPath', 'press-flash-path'],
@@ -3634,14 +3613,12 @@ window.MusicHub = window.MusicHub || {};
       saveDraft();
     }
     takeFresh(pressing);
-    // The page opens on the first category with something new.
-    var first = CATEGORIES.filter(function (cat) {
-      return Object.keys(visitNew).some(function (id) {
-        var item = parts.item(id);
-        return item && item.kind === cat.kind && pressing.parts[id];
-      });
-    })[0];
-    category = first ? first.kind : 'base';
+    // The page opens on New when something is, else on the bases.
+    var anyNew = Object.keys(visitNew).some(function (id) {
+      var item = parts.item(id);
+      return item && !item.standard && pressing.parts[id];
+    });
+    category = anyNew ? NEW_TAB.kind : 'base';
 
     watchPreviews();
     // Your pressings' records hold their animations while scrolled away.
