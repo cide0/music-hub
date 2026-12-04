@@ -12230,18 +12230,23 @@ body:has(.pressing) {
 /* The track Spotify is on, as big as the artist. While it plays a wave
    runs through its letters, left to right: each one in turn lifts a
    little and lights up in the power button's neon, like a level meter
-   catching the beat. Paused, the wave holds where it is. */
+   catching the beat. Paused, the wave holds where it is. One line: a name
+   too long for it ends in "..." (the whole of it in its title), rather
+   than wrapping down into the arrow beside the turntable. Cut off only
+   at the side, so the wave's lift and glow still show above and below. */
 .player__track {
   min-width: 0;
   margin: 0;
+  overflow-x: clip;
   color: var(--color-purple-100);
   font-size: 1.0625rem;
   font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-/* The track with the + (or heart) right beside it - centred on the
-   name's first line, so a name that wraps doesn't leave it hanging in the
-   middle of the lines (see .player__save's margin-top). */
+/* The track with the + (or heart) right beside it, centred on the
+   name's line (see .player__save's margin-top). */
 .player__song {
   display: flex;
   align-items: flex-start;
@@ -12338,13 +12343,10 @@ body:has(.pressing) {
   100% { transform: scale(1.9); opacity: 0; }
 }
 
-/* Kept whole on one line where it fits; a word longer than the line
-   itself ("TheShadowsOfThingsThatMayBe") wraps between its letters
-   instead of running past the + into the turntable. */
+/* Inline, so the "..." can come after any letter, even partway through
+   one long word ("TheShadowsOfThingsThatMayBe"). */
 .player__track-word {
-  display: inline-flex;
-  flex-wrap: wrap;
-  max-width: 100%;
+  display: inline;
 }
 
 .player__track-letter {
