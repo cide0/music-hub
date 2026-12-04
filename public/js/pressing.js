@@ -41,11 +41,13 @@ window.MusicHub = window.MusicHub || {};
   // Must stay in sync with the price in views/pressing.ejs (button and
   // first-paint check).
   var PRESS_PRICE = 500;
-  // The most of each kind one record holds; the base is always one.
-  var LIMITS = { patterns: 3, shards: 12, effects: 3 };
+  // The most parts from the shelf one record holds, all kinds together (a
+  // base counts unless it's Standard Black) - and the most of each kind.
+  var MAX_PARTS = 6;
+  var LIMITS = { patterns: 3, shards: MAX_PARTS, effects: 3 };
   var SLOT_OF = { base: 'base', pattern: 'patterns', shard: 'shards', effect: 'effects' };
   var KIND_OF = { patterns: 'pattern', shards: 'shard', effects: 'effect' };
-  var LIMIT_TEXT = { patterns: '3 patterns max', shards: '12 shards max', effects: '3 effects max' };
+  var LIMIT_TEXT = { patterns: '3 patterns max', shards: MAX_PARTS + ' layers max', effects: '3 effects max' };
   var CATEGORIES = [
     { kind: 'base', label: 'Bases', one: 'base', many: 'bases' },
     { kind: 'pattern', label: 'Patterns', one: 'pattern', many: 'patterns' },
@@ -298,8 +300,8 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * A stored draft made safe: known parts of the right kind in each slot,
-   * within the limits, the same effect only once, and no more copies than
-   * `owned` holds (the rest dropped, from the top down).
+   * within the limits (MAX_PARTS in all), the same effect only once, and
+   * no more copies than `owned` holds (the rest dropped, from the top down).
    */
   function cleanDraft(stored, owned) {
     var recipe = emptyRecipe();
@@ -319,7 +321,8 @@ window.MusicHub = window.MusicHub || {};
     ['patterns', 'shards', 'effects'].forEach(function (slot) {
       (Array.isArray(source[slot]) ? source[slot] : []).forEach(function (entry) {
         var item = entry && parts.item(entry.part);
-        if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]) {
+        if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]
+          || partCount(recipe) >= MAX_PARTS) {
           return;
         }
         if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
@@ -583,7 +586,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Puts one copy of `id` in the mold, by the slot rules: a base replaces
-   * the one there (back to the shelf); 3 patterns, 12 shards and 3
+   * the one there (back to the shelf); MAX_PARTS in all, 3 patterns and 3
    * effects at most, refused past that; the same effect only once. Its
    * seed is rolled now; it goes on top of its stack and is selected.
    */
@@ -601,6 +604,12 @@ window.MusicHub = window.MusicHub || {};
     }
     if (leftOf(id, pressing, used(pressing)) <= 0) {
       refuse('No ' + item.name + ' left on your shelf', tile);
+      return;
+    }
+    // A new base only adds a layer in place of Standard Black.
+    var adds = slot !== 'base' || (recipe.base === STANDARD && !item.standard);
+    if (adds && partCount(recipe) >= MAX_PARTS) {
+      refuse(MAX_PARTS + ' layers max');
       return;
     }
     if (slot === 'base') {
@@ -964,19 +973,28 @@ window.MusicHub = window.MusicHub || {};
       + (isLocked(slot, entry) ? ' · Pressed' : editing ? ' · New' : '');
   }
 
-  /** One row of the recipe: preview, name, and what can be done with it. */
-  function recipeRow(slot, index) {
+  /**
+   * One row of the recipe: its layer (1 the top one, the base marked
+   * "Base"), preview, name, and what can be done with it.
+   */
+  function recipeRow(slot, index, layer) {
     var entry = entryAt(slot, index);
     var item = parts.item(entry.part);
-    var row = el('li', 'recipe-row' + (item.group === 'shard' ? ' recipe-row--shard' : ''));
+    var row = el('li', 'recipe-row' + (item.group === 'shard' ? ' recipe-row--shard' : '')
+      + (slot === 'base' ? ' recipe-row--base' : ''));
     row.dataset.slot = slot;
     row.dataset.index = String(index);
+    var badge = el('span', 'recipe-row__layer', slot === 'base' ? 'Base' : String(layer));
+    badge.setAttribute('aria-hidden', 'true');
+    row.appendChild(badge);
     var isSelected = !!(selected && selected.slot === slot && selected.index === index);
     row.classList.toggle('recipe-row--selected', isSelected);
 
     var pick = el('button', 'recipe-row__select');
     pick.type = 'button';
     pick.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    // The whole name on hover, where a narrow card cuts it short.
+    pick.title = item.name;
     pick.appendChild(rowPreview(slot, entry));
     var text = el('span', 'recipe-row__text');
     text.appendChild(el('span', 'recipe-row__name', item.name));
@@ -1007,9 +1025,9 @@ window.MusicHub = window.MusicHub || {};
       tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
     if (slot !== 'base') {
-      var up = iconButton('Move ' + item.name + ' up', ICONS.up, { 'data-move': 'up' });
+      var up = iconButton('Move ' + item.name + ' up a layer', ICONS.up, { 'data-move': 'up' });
       up.disabled = index >= draft.recipe[slot].length - 1;
-      var down = iconButton('Move ' + item.name + ' down', ICONS.down, { 'data-move': 'down' });
+      var down = iconButton('Move ' + item.name + ' down a layer', ICONS.down, { 'data-move': 'down' });
       down.disabled = index <= 0;
       tools.appendChild(up);
       tools.appendChild(down);
@@ -1024,22 +1042,32 @@ window.MusicHub = window.MusicHub || {};
     return row;
   }
 
-  /** The recipe: everything placed, top layer first, the base last. */
+  /**
+   * The recipe: everything placed, top layer first, the base last - on
+   * wide screens side by side, each card lying over the next one. Its
+   * title counts the layers against MAX_PARTS (Standard Black isn't one).
+   */
   function renderRecipe() {
     var recipe = draft.recipe;
     var rows = [];
     ['effects', 'shards', 'patterns'].forEach(function (slot) {
       for (var i = recipe[slot].length - 1; i >= 0; i -= 1) {
-        rows.push(recipeRow(slot, i));
+        rows.push(recipeRow(slot, i, rows.length + 1));
       }
     });
     var empty = !editing && isEmpty(recipe);
     if (!empty) {
       rows.push(recipeRow('base', 0));
     }
+    rows.forEach(function (row, i) {
+      row.style.zIndex = String(rows.length - i);
+    });
     els.recipe.replaceChildren.apply(els.recipe, rows);
     els.recipeEmpty.hidden = !empty;
-    els.recipeTitle.textContent = empty ? 'Recipe' : 'Recipe · ' + plural(rows.length, 'layer', 'layers');
+    var count = partCount(recipe);
+    // A record pressed before the limit may hold more than MAX_PARTS.
+    els.recipeTitle.textContent = empty ? 'Recipe'
+      : 'Recipe · ' + (count > MAX_PARTS ? plural(count, 'layer', 'layers') : count + ' of ' + MAX_PARTS + ' layers');
     els.recipeToggleText.textContent = els.recipeTitle.textContent;
   }
 

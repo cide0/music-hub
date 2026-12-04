@@ -10,8 +10,8 @@
       <!-- Shown once a valid Spotify login is present. -->
       <section class="page__content pressing" data-auth-required>
         <div class="pressing__layout">
-          <!-- The mold: the record as it's built, its name, Press vinyl and
-               the recipe of what's in it (pressing.js). -->
+          <!-- The mold: the record as it's built, its name and Press vinyl
+               (pressing.js). -->
           <div class="pressing__build">
             <div class="section-header section-header--first mold__header">
               <!-- "Editing <name>" while a pressed record is loaded to add parts to. -->
@@ -92,24 +92,30 @@
                 }
               })();
             </script>
-
-            <section class="recipe" id="recipe" aria-labelledby="recipe-title">
-              <h3 class="recipe__title" id="recipe-title">Recipe</h3>
-              <!-- On phones the recipe folds into this one line ("Recipe · 7
-                   layers") and opens on a tap; pressing.js keeps its text
-                   in step with the heading's. -->
-              <button type="button" class="recipe__toggle" id="recipe-toggle" aria-expanded="false" aria-controls="recipe-body">
-                <span id="recipe-toggle-text">Recipe</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-              <div class="recipe__body" id="recipe-body">
-                <p class="recipe__empty" id="recipe-empty">Nothing in the mold yet - only Standard Black.</p>
-                <ol class="recipe__list" id="recipe-list"></ol>
-              </div>
-            </section>
           </div>
+
+          <!-- The recipe: under the mold on phones, the full width under
+               both columns on wide screens. -->
+          <section class="recipe" id="recipe" aria-labelledby="recipe-title">
+            <div class="recipe__head">
+              <h3 class="recipe__title" id="recipe-title">Recipe</h3>
+              <!-- Wide screens: the layers side by side, each over the next. -->
+              <p class="recipe__hint" aria-hidden="true">Top layer on the left</p>
+            </div>
+            <!-- On phones the recipe folds into this one line ("Recipe · 3 of 6
+                 layers") and opens on a tap; pressing.js keeps its text
+                 in step with the heading's. -->
+            <button type="button" class="recipe__toggle" id="recipe-toggle" aria-expanded="false" aria-controls="recipe-body">
+              <span id="recipe-toggle-text">Recipe</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="recipe__body" id="recipe-body">
+              <p class="recipe__empty" id="recipe-empty">Nothing in the mold yet - only Standard Black.</p>
+              <ol class="recipe__list" id="recipe-list"></ol>
+            </div>
+          </section>
 
           <!-- The parts shelf and Your pressings, as two tabs. -->
           <div class="pressing__panel">
