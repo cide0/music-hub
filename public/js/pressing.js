@@ -41,13 +41,11 @@ window.MusicHub = window.MusicHub || {};
   // Must stay in sync with the price in views/pressing.ejs (button and
   // first-paint check).
   var PRESS_PRICE = 500;
-  // The most parts from the shelf one record holds, all kinds together (a
-  // base counts unless it's Standard Black) - and the most of each kind.
+  // The most parts from the shelf one record holds, of any kinds (a base
+  // counts unless it's Standard Black).
   var MAX_PARTS = 6;
-  var LIMITS = { patterns: 3, shards: MAX_PARTS, effects: 3 };
   var SLOT_OF = { base: 'base', pattern: 'patterns', shard: 'shards', effect: 'effects' };
   var KIND_OF = { patterns: 'pattern', shards: 'shard', effects: 'effect' };
-  var LIMIT_TEXT = { patterns: '3 patterns max', shards: MAX_PARTS + ' layers max', effects: '3 effects max' };
   var CATEGORIES = [
     { kind: 'base', label: 'Bases', one: 'base', many: 'bases' },
     { kind: 'pattern', label: 'Patterns', one: 'pattern', many: 'patterns' },
@@ -360,8 +358,7 @@ window.MusicHub = window.MusicHub || {};
       var slot = layer.slot;
       var entry = layer.entry;
       var item = entry && parts.item(entry.part);
-      if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]
-        || partCount(recipe) >= MAX_PARTS) {
+      if (!item || item.kind !== KIND_OF[slot] || partCount(recipe) >= MAX_PARTS) {
         return;
       }
       if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
@@ -623,8 +620,8 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Puts one copy of `id` in the mold, by the slot rules: a base replaces
-   * the one there (back to the shelf); MAX_PARTS in all, 3 patterns and 3
-   * effects at most, refused past that; the same effect only once. Its
+   * the one there (back to the shelf); MAX_PARTS in all, of any kinds,
+   * refused past that; the same effect only once. Its
    * seed is rolled now; it goes on top of every layer and is selected.
    */
   function add(id, tile) {
@@ -652,10 +649,6 @@ window.MusicHub = window.MusicHub || {};
     if (slot === 'base') {
       recipe.base = id;
     } else {
-      if (recipe[slot].length >= LIMITS[slot]) {
-        refuse(LIMIT_TEXT[slot]);
-        return;
-      }
       if (slot === 'effects' && recipe.effects.some(function (entry) { return entry.part === id; })) {
         refuse(item.name + ' is on already - the same effect can’t go on twice');
         return;
@@ -739,7 +732,7 @@ window.MusicHub = window.MusicHub || {};
     renderMold();
     renderRecipe();
     var at = selected && els.recipe.querySelector('[data-slot="' + selected.slot + '"][data-index="' + selected.index + '"]');
-    var focus = at && (at.querySelector('.recipe-row__handle') || at.querySelector('.recipe-row__select'));
+    var focus = at && at.querySelector('.recipe-row__select');
     if (focus) {
       focus.focus();
     }
@@ -752,8 +745,11 @@ window.MusicHub = window.MusicHub || {};
 
   /* ------------------------------------------- the recipe: dragging */
 
-  // A recipe card being dragged by its handle: { pointer, handle, row,
-  // grab, horizontal } - anywhere among the others but the base.
+  // A recipe card held to drag it to another layer: { pointer, row, x, y,
+  // grab, horizontal, touch, armed, started, hold }. A mouse drags it once
+  // it moves DRAG_PX; a finger only after holding it HOLD_MS (moved before
+  // that, it was a swipe and the page scrolls). Let go without a drag, it
+  // was a click: the card is selected as usual.
   var sorting = null;
 
   function axis(rect, horizontal) {
@@ -771,38 +767,62 @@ window.MusicHub = window.MusicHub || {};
     return draft.recipe[row.dataset.slot][Number(row.dataset.index)];
   }
 
-  function onHandleDown(event) {
-    var handle = event.target.closest('.recipe-row__handle');
-    if (!handle || event.button !== 0 || trading || sorting) {
+  function onCardDown(event) {
+    var row = event.target.closest('.recipe-row--movable');
+    // The ×, lock and ⟲ / ⟳ stay buttons; the rest of the card drags.
+    if (!row || event.target.closest('.recipe-row__action, .recipe-row__lock') || trading || sorting
+      || (event.pointerType === 'mouse' && event.button !== 0)) {
       return;
     }
-    event.preventDefault();
-    var row = handle.closest('.recipe-row');
-    var horizontal = window.getComputedStyle(els.recipe).flexDirection === 'row';
-    var pos = horizontal ? event.clientX : event.clientY;
+    var touch = event.pointerType === 'touch';
     sorting = {
       pointer: event.pointerId,
-      handle: handle,
       row: row,
-      grab: pos - axis(row.getBoundingClientRect(), horizontal).start,
-      horizontal: horizontal,
+      x: event.clientX,
+      y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      horizontal: window.getComputedStyle(els.recipe).flexDirection === 'row',
+      touch: touch,
+      armed: !touch,
+      started: false,
+      hold: 0,
     };
-    handle.setPointerCapture(event.pointerId);
-    handle.focus({ preventScroll: true });
-    row.classList.add('recipe-row--dragging');
+    if (touch) {
+      sorting.hold = window.setTimeout(function () {
+        if (!sorting) {
+          return;
+        }
+        sorting.armed = true;
+        if (navigator.vibrate) {
+          navigator.vibrate(12);
+        }
+        startSort();
+      }, HOLD_MS);
+    }
+    window.addEventListener('pointermove', onCardMove);
+    window.addEventListener('pointerup', onCardUp);
+    window.addEventListener('pointercancel', onCardUp);
   }
 
-  function onHandleMove(event) {
-    if (!sorting || event.pointerId !== sorting.pointer) {
-      return;
-    }
+  function startSort() {
+    var row = sorting.row;
+    var pos = sorting.horizontal ? sorting.lastX : sorting.lastY;
+    sorting.started = true;
+    sorting.grab = (sorting.horizontal ? sorting.x : sorting.y) - axis(row.getBoundingClientRect(), sorting.horizontal).start;
+    row.classList.add('recipe-row--dragging');
+    document.documentElement.classList.add('is-sorting-layers');
+    followPointer(pos);
+  }
+
+  /** The held card under the pointer, changing places with a neighbour once it passes its middle. */
+  function followPointer(pointer) {
     var row = sorting.row;
     var horizontal = sorting.horizontal;
-    var pos = (horizontal ? event.clientX : event.clientY) - sorting.grab;
+    var pos = pointer - sorting.grab;
     var rows = layerRows();
     var at = rows.indexOf(row);
     var size = axis(row.getBoundingClientRect(), horizontal).size;
-    // Past the middle of the card before it (or after it): change places.
     var before = rows[at - 1];
     var after = rows[at + 1];
     if (before) {
@@ -817,19 +837,49 @@ window.MusicHub = window.MusicHub || {};
         els.recipe.insertBefore(row, after.nextElementSibling);
       }
     }
-    // The card follows the pointer from wherever it sits in the list now.
+    // It follows the pointer from wherever it sits in the list now.
     row.style.translate = '0 0';
-    var home = axis(row.getBoundingClientRect(), horizontal).start;
-    var shift = Math.round(pos - home);
+    var shift = Math.round(pos - axis(row.getBoundingClientRect(), horizontal).start);
     row.style.translate = horizontal ? shift + 'px 0' : '0 ' + shift + 'px';
   }
 
-  function onHandleUp(event) {
+  function onCardMove(event) {
+    if (!sorting || event.pointerId !== sorting.pointer) {
+      return;
+    }
+    sorting.lastX = event.clientX;
+    sorting.lastY = event.clientY;
+    var moved = Math.hypot(event.clientX - sorting.x, event.clientY - sorting.y);
+    if (!sorting.armed) {
+      if (moved > TOUCH_SLOP_PX) {
+        endSort();
+      }
+      return;
+    }
+    if (!sorting.started) {
+      if (moved < DRAG_PX) {
+        return;
+      }
+      startSort();
+    }
+    event.preventDefault();
+    followPointer(sorting.horizontal ? event.clientX : event.clientY);
+  }
+
+  function onCardUp(event) {
     if (!sorting || event.pointerId !== sorting.pointer) {
       return;
     }
     var done = sorting;
-    sorting = null;
+    endSort();
+    if (!done.started) {
+      return;
+    }
+    // The click that follows the drag doesn't select the card.
+    swallowRecipeClick = true;
+    window.setTimeout(function () {
+      swallowRecipeClick = false;
+    }, 0);
     if (event.type === 'pointercancel' || !done.row.isConnected) {
       renderRecipe();
       return;
@@ -841,24 +891,39 @@ window.MusicHub = window.MusicHub || {};
     reorder(list, rowEntry(done.row));
   }
 
-  /** Arrow keys on a handle: ← / ↑ a layer up, → / ↓ a layer down. */
-  function onHandleKey(event) {
-    var handle = event.target.closest('.recipe-row__handle');
-    var by = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[event.key];
-    if (!handle || !by || trading) {
+  function endSort() {
+    if (!sorting) {
       return;
     }
+    window.clearTimeout(sorting.hold);
+    window.removeEventListener('pointermove', onCardMove);
+    window.removeEventListener('pointerup', onCardUp);
+    window.removeEventListener('pointercancel', onCardUp);
+    sorting.row.classList.remove('recipe-row--dragging');
+    document.documentElement.classList.remove('is-sorting-layers');
+    sorting = null;
+  }
+
+  var swallowRecipeClick = false;
+
+  /** Alt + an arrow key on a card: ← / ↑ a layer up, → / ↓ a layer down. */
+  function onMoveKey(event) {
+    var row = event.target.closest('.recipe-row--movable');
+    var by = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[event.key];
+    if (!row || !by || !event.altKey || trading) {
+      return false;
+    }
     event.preventDefault();
-    var entry = rowEntry(handle.closest('.recipe-row'));
+    var entry = rowEntry(row);
     var list = layerList(draft.recipe);
     var from = list.findIndex(function (layer) { return layer.entry === entry; });
     var to = from + by;
-    if (from === -1 || to < 0 || to >= list.length) {
-      return;
+    if (from !== -1 && to >= 0 && to < list.length) {
+      var moved = list.splice(from, 1)[0];
+      list.splice(to, 0, moved);
+      reorder(list, entry);
     }
-    var moved = list.splice(from, 1)[0];
-    list.splice(to, 0, moved);
-    reorder(list, entry);
+    return true;
   }
 
   /** Ticks for every multiple of STEP passed between two angles. */
@@ -1110,7 +1175,6 @@ window.MusicHub = window.MusicHub || {};
   var ICONS = {
     left: '<path d="M3 12a9 9 0 1 0 3-6.7" /><polyline points="3 3 3 8 8 8" />',
     right: '<path d="M21 12a9 9 0 1 1-3-6.7" /><polyline points="21 3 21 8 16 8" />',
-    handle: '<line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />',
     remove: '<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />',
   };
@@ -1180,16 +1244,11 @@ window.MusicHub = window.MusicHub || {};
       tools.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
       tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
-    // A handle to drag it to another layer - only where there's another
-    // part to change places with.
+    // The whole card drags to another layer - where there's another part
+    // to change places with.
     if (slot !== 'base' && draft.recipe.order.length > 1) {
-      var handle = el('button', 'recipe-row__handle');
-      handle.type = 'button';
-      handle.setAttribute('aria-label', 'Move ' + item.name + ': drag, or use the arrow keys');
-      handle.title = 'Drag to change its layer';
-      handle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-        + 'aria-hidden="true">' + ICONS.handle + '</svg>';
-      row.appendChild(handle);
+      row.classList.add('recipe-row--movable');
+      pick.setAttribute('aria-describedby', 'recipe-move-help');
     }
     if (!item.standard) {
       actions.appendChild(iconButton('Send ' + item.name + ' back to the shelf', ICONS.remove, { 'data-remove': '' }));
@@ -1258,7 +1317,7 @@ window.MusicHub = window.MusicHub || {};
 
   function onRecipeClick(event) {
     var row = event.target.closest('.recipe-row');
-    if (!row || trading) {
+    if (!row || trading || swallowRecipeClick) {
       return;
     }
     var slot = row.dataset.slot;
@@ -1269,9 +1328,6 @@ window.MusicHub = window.MusicHub || {};
     }
     if (button.hasAttribute('data-remove')) {
       removeAt(slot, index);
-      return;
-    }
-    if (button.classList.contains('recipe-row__handle')) {
       return;
     }
     if (button.dataset.turn) {
@@ -2426,7 +2482,7 @@ window.MusicHub = window.MusicHub || {};
 
   // Once a tile is picked up on a touch screen, the finger moves it rather than the page.
   document.addEventListener('touchmove', function (event) {
-    if (drag && drag.armed) {
+    if ((drag && drag.armed) || (sorting && sorting.armed)) {
       event.preventDefault();
     }
   }, { passive: false });
@@ -3402,16 +3458,12 @@ window.MusicHub = window.MusicHub || {};
     els.mold.addEventListener('pointercancel', onMoldCancel);
     els.mold.addEventListener('keydown', onTurnKey);
     els.recipe.addEventListener('keydown', function (event) {
-      if (event.target.closest('.recipe-row__select')) {
+      if (event.target.closest('.recipe-row__select') && !onMoveKey(event)) {
         onTurnKey(event);
       }
     });
     els.recipe.addEventListener('click', onRecipeClick);
-    els.recipe.addEventListener('pointerdown', onHandleDown);
-    els.recipe.addEventListener('pointermove', onHandleMove);
-    els.recipe.addEventListener('pointerup', onHandleUp);
-    els.recipe.addEventListener('pointercancel', onHandleUp);
-    els.recipe.addEventListener('keydown', onHandleKey);
+    els.recipe.addEventListener('pointerdown', onCardDown);
     els.remix.addEventListener('click', remix);
     els.clear.addEventListener('click', clearMold);
 

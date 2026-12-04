@@ -41,13 +41,13 @@
  *
  *   {
  *     base:     'base:translucent:teal',                     // one base id
- *     patterns: [{ part: 'pattern:marble:gold', angle: 40, seed: 'k3j9x2' }],  // up to 3
+ *     patterns: [{ part: 'pattern:marble:gold', angle: 40, seed: 'k3j9x2' }],
  *     shards:   [{ part: 'shard:quarter:Black & White Marble', angle: 90, seed: '...' }],
- *     effects:  [{ part: 'effect:glitter:silver', angle: 0, seed: '...' }],  // up to 3
+ *     effects:  [{ part: 'effect:glitter:silver', angle: 0, seed: '...' }],
  *     order:    ['patterns', 'effects', 'shards'],   // the layers over the base, bottom first
  *   }
  *
- * 6 layers at most (the base counts unless it's Standard Black). `order`
+ * 6 layers at most, of any kinds (the base counts unless it's Standard Black). `order`
  * interleaves the three lists - its n-th 'patterns' is patterns[n] - so any
  * part can lie over any other (MusicHub.vinyl.layerOrder reads it); a
  * recipe without one (pressed before it) stacks patterns, then shards,

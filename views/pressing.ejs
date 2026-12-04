@@ -26,9 +26,9 @@
               <p class="mold__hint" aria-hidden="true">Drag parts here</p>
             </div>
             <p class="visually-hidden" id="mold-help">
-              Add parts from the shelf. Select a pattern or shard in the recipe to turn it with the arrow keys.
+              Add parts from the shelf. Select a part in the recipe to turn it with the arrow keys.
             </p>
-            <!-- Refusals ("3 patterns max"), shown and read out. -->
+            <!-- Refusals ("6 layers max"), shown and read out. -->
             <p class="mold__message" id="mold-message" role="status" hidden></p>
             <!-- What happened, for screen readers only. -->
             <p class="visually-hidden" id="mold-status" role="status" aria-live="polite"></p>
@@ -113,6 +113,7 @@
             <div class="recipe__body" id="recipe-body">
               <p class="recipe__empty" id="recipe-empty">Nothing in the mold yet - only Standard Black.</p>
               <ol class="recipe__list" id="recipe-list"></ol>
+              <p class="visually-hidden" id="recipe-move-help">Drag it to another layer, or press Alt and an arrow key.</p>
             </div>
           </section>
 
