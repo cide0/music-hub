@@ -63,6 +63,8 @@ window.MusicHub = window.MusicHub || {};
   var SNAP = 5;
   var STEP = 15;
   var KEY_STEP = 5;
+  // The record's edge in the mold's outline (viewBox 0-100), just inside it.
+  var RIM = 49.6;
   // Trading up: this many spare copies make one new item.
   var TRADE_SIZE = 5;
   // Dragging a tile: on touch only after holding it this long (so a swipe
@@ -628,11 +630,27 @@ window.MusicHub = window.MusicHub || {};
     var seam = selected.slot === 'shards' && layerOf('shards', selected.index);
     var outline = seam && seam.querySelector('.vinyl__seam polygon');
     if (outline) {
+      // A shard's shape runs past the rim (the record's round edge cuts
+      // it), so its outline is what's left on the record: its own lines
+      // cut off at the rim, and the rim between them - the shape clipped
+      // to the disc, and the rim clipped to the shape.
+      var points = outline.getAttribute('points');
+      var defs = svg('defs', {});
+      var disc = svg('clipPath', { id: 'mold-clip-disc' });
+      disc.appendChild(svg('circle', { cx: 50, cy: 50, r: RIM }));
+      var shape = svg('clipPath', { id: 'mold-clip-shard' });
+      shape.appendChild(svg('polygon', { points: points }));
+      defs.appendChild(disc);
+      defs.appendChild(shape);
+      group.appendChild(defs);
       group.appendChild(svg('polygon', {
-        class: 'mold__outline', points: outline.getAttribute('points'), 'vector-effect': 'non-scaling-stroke',
+        class: 'mold__outline', points: points, 'clip-path': 'url(#mold-clip-disc)', 'vector-effect': 'non-scaling-stroke',
+      }));
+      group.appendChild(svg('circle', {
+        class: 'mold__outline', cx: 50, cy: 50, r: RIM, 'clip-path': 'url(#mold-clip-shard)', 'vector-effect': 'non-scaling-stroke',
       }));
     } else {
-      group.appendChild(svg('circle', { class: 'mold__outline', cx: 50, cy: 50, r: 49.6, 'vector-effect': 'non-scaling-stroke' }));
+      group.appendChild(svg('circle', { class: 'mold__outline', cx: 50, cy: 50, r: RIM, 'vector-effect': 'non-scaling-stroke' }));
     }
     overlay.appendChild(group);
   }
