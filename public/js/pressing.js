@@ -86,9 +86,6 @@ window.MusicHub = window.MusicHub || {};
   var pressBusy = false;
   // The record shown in the press dialog: { id, name, recipe, updated }.
   var pressed = null;
-  // A newly pressed record not yet landed on the Your pressings tab: its
-  // count goes up only as the record flies in (Keep for later).
-  var heldCount = 0;
   // Your pressings: a card per record id ({ node, record, sig, ... }) and
   // the touch screens' spotlight.
   var cards = {};
@@ -1451,7 +1448,7 @@ window.MusicHub = window.MusicHub || {};
     var short = wallet.balance() < PRESS_PRICE;
     els.press.classList.toggle('press--short', short);
     els.pressShort.hidden = !short;
-    els.pressLabel.textContent = editing ? 'Press again' : 'Press vinyl';
+    els.pressLabel.textContent = editing ? 'Press again for' : 'Press vinyl for';
     els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy;
     // The phones' copy stuck to the bottom of the screen, in step with it.
     els.pressDock.classList.toggle('press--short', short);
@@ -1604,9 +1601,6 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     wallet.countDown();
-    if (!was.editing) {
-      heldCount += 1;
-    }
     renderAll();
     status((was.editing ? 'Pressed again: ' : 'Pressed: ') + name);
     playPress({
@@ -1879,8 +1873,6 @@ window.MusicHub = window.MusicHub || {};
     pressed = null;
     closePress();
     flyToTab(recipe, from).then(function () {
-      heldCount = 0;
-      renderPressings();
       popTab();
     });
     focusAfterPress();
@@ -2160,7 +2152,6 @@ window.MusicHub = window.MusicHub || {};
     var id = pressed.id;
     pressed = null;
     closePress();
-    heldCount = 0;
     pressOntoAlbum(id);
   }
 
@@ -3214,15 +3205,12 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Your pressings: a card per record, newest first (kept and only
-   * repainted while the record doesn't change), the count on the tab -
-   * held back while a new record is still on its way to it - and the line
-   * to the custom vinyls already in the Collection.
+   * repainted while the record doesn't change), and the line to the
+   * custom vinyls already in the Collection.
    */
   function renderPressings() {
     var pressing = wallet.pressing();
     var records = pressedRecords(pressing);
-    var shown = Math.max(0, records.length - heldCount);
-    els.pressingsCount.textContent = shown ? ' · ' + format(shown) : '';
     els.pressingsEmpty.hidden = records.length > 0;
     var keep = {};
     var nodes = records.map(function (record) {
@@ -3499,13 +3487,9 @@ window.MusicHub = window.MusicHub || {};
     });
     els.pressKeep.addEventListener('click', keepForLater);
     // Closed some other way (a browser's own Escape handling): kept for
-    // later all the same, the count no longer held back.
+    // later all the same.
     els.pressDialog.addEventListener('close', function () {
-      if (pressed) {
-        pressed = null;
-        heldCount = 0;
-        renderPressings();
-      }
+      pressed = null;
     });
     els.pressOnto.addEventListener('click', pressResultOnto);
     // The onto dialog: nothing closes it while the cover drops.
@@ -3619,7 +3603,7 @@ window.MusicHub = window.MusicHub || {};
       ['recipeSection', 'recipe'], ['recipeToggle', 'recipe-toggle'], ['recipeToggleText', 'recipe-toggle-text'],
       ['pressDock', 'press-dock'], ['pressDockButton', 'press-dock-button'], ['pressDockLabel', 'press-dock-label'],
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
-      ['panelPressings', 'panel-pressings'], ['pressingsCount', 'pressings-count'], ['pressingsEmpty', 'pressings-empty'],
+      ['panelPressings', 'panel-pressings'], ['pressingsEmpty', 'pressings-empty'],
       ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
       ['searchClear', 'shelf-search-clear'], ['collected', 'shelf-collected'], ['newToggle', 'shelf-new'],
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
