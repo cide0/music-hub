@@ -1157,8 +1157,13 @@ window.MusicHub = window.MusicHub || {};
         }),
       });
       var bits = svgNode('g', { class: 'vinyl__bits' });
+      // Glitter in every shade of its colour, from turned away from the
+      // light to almost white, some flashing (.vinyl__flash).
+      var shades = fill.glitter && [darker(fill.glitter, 45), fill.glitter, fill.glitter, lighter(fill.glitter, 40), lighter(fill.glitter, 85)];
       var specks = fill.glitter
-        ? Array.apply(null, Array(110)).map(function () { return { color: fill.glitter, size: [0.5, 1.1], opacity: 0.9 }; })
+        ? Array.apply(null, Array(150)).map(function (_, index) {
+          return { color: shades[index % shades.length], size: [0.45, 1], opacity: 1, flash: index % 6 === 4 };
+        })
         : fill.bits.length
         ? Array.apply(null, Array(44)).map(function (_, index) { return { color: fill.bits[index % fill.bits.length], size: [1.2, 2.6], opacity: 1 }; })
         : [];
@@ -1167,6 +1172,11 @@ window.MusicHub = window.MusicHub || {};
         var dot = svgNode('circle', { cx: at.x.toFixed(1), cy: at.y.toFixed(1), r: between(random, speck.size[0], speck.size[1]).toFixed(2) }, {
           fill: speck.color, opacity: String(speck.opacity),
         });
+        if (speck.flash && animate) {
+          dot.setAttribute('class', 'vinyl__flash vinyl__flash--speck');
+          dot.style.animationDuration = between(random, 2.4, 5).toFixed(2) + 's';
+          dot.style.animationDelay = (-random() * 5).toFixed(2) + 's';
+        }
         var drift = between(random, 5, 10);
         var begin = seconds(-random() * drift);
         loop(dot, animate, Object.assign({ attributeName: 'cx', values: [at.x, at.x + between(random, -9, 9), at.x].map(function (v) { return v.toFixed(1); }).join(';'), dur: seconds(drift), begin: begin }, EASE_BACK_AND_FORTH));
@@ -5357,34 +5367,127 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * Glitter as finish layers: `count` sharp flakes of `color`, every
-   * fourth catching the light brighter, and now and then a four-pointed
-   * glint - a bright core with two fine rays across it.
+   * Glitter: a sheet of tiny cut flakes, hexagons and squares turned every
+   * way, each with one facet catching more light than the rest. Most are
+   * the colour or darker - glitter turned away from the light - fewer
+   * paler, a few almost white; over them a handful of four-pointed glints
+   * and, when `animate` is set, flakes flashing as they catch the light,
+   * the glints twinkling. One path per shade, so even hundreds of flakes
+   * are only a few nodes. An SVG for a .vinyl__finish (finishNode).
    */
-  function glitterLayers(color, random, count) {
-    var layers = [];
-    var bright = lighter(color, 55);
-    for (var g = 0; g < count; g++) {
-      var x = between(random, 5, 95);
-      var y = between(random, 5, 95);
-      if (g % 10 === 0) {
-        var ray = between(random, 1.6, 2.6);
-        var at = ' at ' + pct(x) + ' ' + pct(y) + ', ';
-        layers.push(dot('var(--color-text)', 0.9, x, y));
-        layers.push('radial-gradient(ellipse ' + pct(ray) + ' 0.35%' + at + seeThrough(bright, 90) + ', transparent)');
-        layers.push('radial-gradient(ellipse 0.35% ' + pct(ray) + at + seeThrough(bright, 90) + ', transparent)');
-        continue;
+  function glitterArt(color, random, animate, count) {
+    var svg = svgCanvas();
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    svg.classList.add('vinyl__glitter');
+    var shades = [darker(color, 38), darker(color, 12), color, lighter(color, 38), lighter(color, 78)];
+    var paths = shades.map(function () { return []; });
+    var flakes = count || 1100;
+    // Glitter dust: specks too fine to make out, in the colour and paler,
+    // so the record shimmers between the flakes.
+    [[color, '0 0 0 14 -8.6', 0.75], [lighter(color, 60), '0 0 0 14 -9.4', 0.9]].forEach(function (dust) {
+      svg.appendChild(svgNode('rect', {
+        x: 0, y: 0, width: 200, height: 200, opacity: dust[2],
+        filter: noiseFill(svg, random, { type: 'fractalNoise', frequency: '1.3', octaves: 1, alpha: dust[1], color: dust[0] }, false),
+      }));
+    });
+
+    function corners(x, y, size, sides, turn) {
+      var points = [];
+      for (var k = 0; k < sides; k++) {
+        var a = turn + k * 2 * Math.PI / sides;
+        points.push([x + size * Math.cos(a), y + size * Math.sin(a)]);
       }
-      layers.push(dot(g % 4 === 0 ? bright : color, between(random, 0.8, 1.8), x, y));
+      return points;
     }
-    return layers;
+    function shape(points) {
+      return 'M' + points.map(function (p) { return p[0].toFixed(2) + ' ' + p[1].toFixed(2); }).join('L') + 'Z';
+    }
+
+    for (var f = 0; f < flakes; f++) {
+      var x = between(random, 1, 199);
+      var y = between(random, 1, 199);
+      var hex = random() < 0.65;
+      var size = between(random, 0.55, 1.35) * (hex ? 1 : 0.85);
+      var points = corners(x, y, size, hex ? 6 : 4, random() * Math.PI);
+      var pick = random();
+      var shade = pick < 0.24 ? 0 : pick < 0.52 ? 1 : pick < 0.78 ? 2 : pick < 0.94 ? 3 : 4;
+      paths[shade].push(shape(points));
+      // The facet tilted to the light: a wedge of the flake, a shade paler.
+      if (shade < 4) {
+        var from = Math.floor(random() * points.length);
+        var wedge = [[x, y], points[from], points[(from + 1) % points.length]];
+        if (hex) {
+          wedge.push(points[(from + 2) % points.length]);
+        }
+        paths[shade + 1].push(shape(wedge));
+      }
+    }
+    paths.forEach(function (d, shade) {
+      if (d.length) {
+        svg.appendChild(svgNode('path', { d: d.join('') }, { fill: shades[shade] }));
+      }
+    });
+
+    var bright = lighter(color, 85);
+    // Flakes that flash as the light catches them.
+    if (animate) {
+      for (var s = 0; s < 28; s++) {
+        var flash = svgNode('path', {
+          d: shape(corners(between(random, 2, 198), between(random, 2, 198), between(random, 1, 1.8), 6, random() * Math.PI)),
+          class: 'vinyl__flash',
+        }, {
+          fill: bright,
+          animationDuration: between(random, 2.4, 5).toFixed(2) + 's',
+          animationDelay: (-random() * 5).toFixed(2) + 's',
+        });
+        svg.appendChild(flash);
+      }
+    }
+
+    // The glints: a soft halo, a long four-pointed star and a short one
+    // across it.
+    for (var g = 0; g < 9; g++) {
+      var gx = between(random, 8, 192);
+      var gy = between(random, 8, 192);
+      var reach = between(random, 3.5, 7);
+      var glint = svgNode('g', { class: animate ? 'vinyl__glint vinyl__glint--twinkle' : 'vinyl__glint' }, animate ? {
+        animationDuration: between(random, 2.2, 4.4).toFixed(2) + 's',
+        animationDelay: (-random() * 4.4).toFixed(2) + 's',
+      } : {});
+      glint.appendChild(svgNode('circle', { cx: gx.toFixed(2), cy: gy.toFixed(2), r: (reach * 0.4).toFixed(2) }, { fill: color, opacity: '0.35' }));
+      [[reach, 0], [reach * 0.5, Math.PI / 4]].forEach(function (star) {
+        var points = [];
+        for (var k = 0; k < 8; k++) {
+          var a = star[1] + k * Math.PI / 4;
+          var r = k % 2 ? star[0] * 0.13 : star[0];
+          points.push([gx + r * Math.cos(a), gy + r * Math.sin(a)]);
+        }
+        glint.appendChild(svgNode('path', { d: shape(points) }, { fill: bright }));
+      });
+      svg.appendChild(glint);
+    }
+    return svg;
+  }
+
+  /**
+   * A drawing's `finish` layers as a .vinyl__finish, with its glitter (an
+   * SVG) over them.
+   */
+  function finishNode(layers, glitter) {
+    var node = div('vinyl__finish');
+    node.style.background = layers.join(', ');
+    if (glitter) {
+      node.appendChild(glitter);
+    }
+    return node;
   }
 
   /**
    * How to draw a record: `art` (an SVG) or `background` layers for the
    * colour itself, how much to soften it, and `finish` layers on top -
-   * glitter, pearl, light through a see-through record (metal's shine is
-   * .vinyl--metallic::after in style.css).
+   * pearl, light through a see-through record (metal's shine is
+   * .vinyl--metallic::after in style.css) - with `glitter` (glitterArt)
+   * over those.
    */
   function drawingFor(spec, imageUrl, random, animate) {
     var colors = spec.colors.map(function (name) {
@@ -5414,7 +5517,7 @@ window.MusicHub = window.MusicHub || {};
     var contrast = spec.colors[0] === 'black' || spec.colors[0] === 'ice' ? token('white') : token('black');
     var angle = Math.round(between(random, 0, 360));
     // `overlay`: an SVG drawn over the disc that stays still as it turns.
-    var drawing = { art: null, overlay: null, background: c1, blur: 0, finish: [] };
+    var drawing = { art: null, overlay: null, background: c1, blur: 0, finish: [], glitter: null };
 
     switch (spec.pattern) {
       case 'aurora':
@@ -5597,7 +5700,7 @@ window.MusicHub = window.MusicHub || {};
           liquid: spec.wet ? filling || water : null,
           sand: spec.sand ? (spec.wet ? token('cream') : filling || token('cream')) : null,
           bits: own ? colors.slice(1, -1) : [],
-          glitter: spec.glitter ? (spec.glitterColor ? lighter(token(spec.glitterColor), 25) : 'var(--color-text)') : null,
+          glitter: spec.glitter ? (spec.glitterColor ? token(spec.glitterColor) : 'var(--color-text)') : null,
         }, random, animate);
         break;
       }
@@ -5720,8 +5823,7 @@ window.MusicHub = window.MusicHub || {};
 
     // A liquid-filled record's glitter floats in its liquid instead.
     if (spec.glitter && spec.pattern !== 'liquid') {
-      var sparkle = spec.glitterColor ? lighter(token(spec.glitterColor), 25) : 'var(--color-text)';
-      drawing.finish = drawing.finish.concat(glitterLayers(sparkle, random, 64));
+      drawing.glitter = glitterArt(spec.glitterColor ? token(spec.glitterColor) : 'var(--color-text)', random, animate);
     }
 
     // Mother-of-pearl: pastel lustre, pink, mint, blue and lilac, drifting
@@ -5791,10 +5893,8 @@ window.MusicHub = window.MusicHub || {};
     }
     disc.appendChild(surface);
 
-    if (drawing.finish.length) {
-      var finish = div('vinyl__finish');
-      finish.style.background = drawing.finish.join(', ');
-      disc.appendChild(finish);
+    if (drawing.finish.length || drawing.glitter) {
+      disc.appendChild(finishNode(drawing.finish, drawing.glitter));
     }
     // A liquid-filled record's grooves are pressed into its top, over the
     // liquid inside - so over the filling, which sits outside the disc.
@@ -5845,10 +5945,8 @@ window.MusicHub = window.MusicHub || {};
       drawing.overlay.setAttribute('preserveAspectRatio', 'xMidYMid slice');
       pattern.appendChild(drawing.overlay);
     }
-    if (drawing.finish.length) {
-      var finish = div('vinyl__finish');
-      finish.style.background = drawing.finish.join(', ');
-      pattern.appendChild(finish);
+    if (drawing.finish.length || drawing.glitter) {
+      pattern.appendChild(finishNode(drawing.finish, drawing.glitter));
     }
     node.appendChild(pattern);
     return node;
@@ -6151,7 +6249,7 @@ window.MusicHub = window.MusicHub || {};
     var clear = 'transparent';
     var angle = Math.round(between(random, 0, 360));
     var moving = animate && MOVING_PATTERNS.indexOf(type) !== -1;
-    var drawing = { art: null, background: 'none', blur: 0, finish: [] };
+    var drawing = { art: null, background: 'none', blur: 0, finish: [], glitter: null };
     // Every colour with a clear arm between: a rainbow that doesn't cover the base.
     var gapped = paints.reduce(function (out, paint) {
       return out.concat(clear, paint);
@@ -6167,7 +6265,7 @@ window.MusicHub = window.MusicHub || {};
       case 'galaxy':
         drawing.art = swirlArt([clear, c], random, angle);
         // Its stars, as the catalog's galaxies have them.
-        drawing.finish = glitterLayers('var(--color-text)', random, 64);
+        drawing.glitter = glitterArt('var(--color-text)', random, animate);
         break;
       case 'splatter': {
         var layers = [];
@@ -6225,15 +6323,13 @@ window.MusicHub = window.MusicHub || {};
    * catalog's metallic, pearl and see-through finishes, a neon glow, the
    * glow in the dark. `looks`: the record classes it brings.
    */
-  function effectDrawing(type, value, random) {
+  function effectDrawing(type, value, random, animate) {
     var angle = Math.round(between(random, 0, 360));
-    var effect = { finish: [], looks: { classes: [], neon: null } };
+    var effect = { finish: [], glitter: null, looks: { classes: [], neon: null } };
     switch (type) {
-      case 'glitter': {
-        var sparkle = knownColor(value) ? lighter(token(value), 25) : 'var(--color-text)';
-        effect.finish = glitterLayers(sparkle, random, 64);
+      case 'glitter':
+        effect.glitter = glitterArt(knownColor(value) ? token(value) : 'var(--color-text)', random, animate);
         break;
-      }
       case 'sheen':
         if (value === 'metallic') {
           // Its shine and grain are .vinyl--metallic::after (style.css).
@@ -6400,10 +6496,8 @@ window.MusicHub = window.MusicHub || {};
       surface.style.filter = 'blur(' + drawing.blur + 'px)';
     }
     layer.appendChild(surface);
-    if (drawing.finish.length) {
-      var finish = div('vinyl__finish');
-      finish.style.background = drawing.finish.join(', ');
-      layer.appendChild(finish);
+    if (drawing.finish.length || drawing.glitter) {
+      layer.appendChild(finishNode(drawing.finish, drawing.glitter));
     }
     if (degrees) {
       layer.style.transform = 'rotate(' + Number(degrees).toFixed(1) + 'deg)';
@@ -6517,10 +6611,9 @@ window.MusicHub = window.MusicHub || {};
       } else if (at.slot === 'shards') {
         node = shardLayer(entry, animate, false);
       } else {
-        var effect = part && part.kind === 'effect' && effectDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)));
+        var effect = part && part.kind === 'effect' && effectDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)), animate);
         if (effect) {
-          node = div('vinyl__finish');
-          node.style.background = effect.finish.join(', ');
+          node = finishNode(effect.finish, effect.glitter);
           if (entry.angle) {
             node.style.transform = 'rotate(' + Number(entry.angle).toFixed(1) + 'deg)';
           }

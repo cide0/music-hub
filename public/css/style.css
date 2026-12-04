@@ -5107,6 +5107,49 @@ textarea.text-input {
   inset: 0;
 }
 
+/* Glitter (vinyl.js glitterArt): flakes flashing as they catch the light,
+   glints twinkling - each on its own beat, set inline. */
+.vinyl__flash,
+.vinyl__glint {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.vinyl__flash {
+  opacity: 0;
+  animation: vinyl-flash 3s ease-in-out infinite;
+}
+
+.vinyl__flash--speck {
+  opacity: 1;
+  animation-name: vinyl-speck-flash;
+}
+
+.vinyl__glint--twinkle {
+  animation: vinyl-twinkle 3s ease-in-out infinite;
+}
+
+@keyframes vinyl-flash {
+  0%, 72%, 100% { opacity: 0; transform: scale(0.6); }
+  84% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes vinyl-speck-flash {
+  84% { fill: var(--color-text); }
+}
+
+@keyframes vinyl-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.45) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vinyl__flash,
+  .vinyl__glint--twinkle {
+    animation: none;
+  }
+}
+
 /* Fine grooves - soft-edged rings, so they don't shimmer into a moiré -
    the dark run-out ring around the label, and the rim. */
 .vinyl__grooves {
