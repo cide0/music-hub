@@ -135,8 +135,18 @@
             </div>
 
             <div class="panel-tabs__panel shelf" role="tabpanel" id="panel-shelf" aria-labelledby="tab-shelf">
-              <!-- Search and Trade up, over the category tabs. -->
+              <!-- New (everything new on this visit), then the categories
+                   (pressing.js) - the other pages' filter toggle - with
+                   Trade up on the right; the search under them. -->
               <div class="shelf__toolbar" id="shelf-toolbar">
+                <div class="shelf__bar">
+                  <div class="filter-group shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
+                  <div class="shelf__meta">
+                    <span class="shelf__trade-needs" id="trade-needs">Needs 5 spare parts</span>
+                    <button type="button" class="button button--primary shelf__trade-open" id="trade-open" disabled
+                      aria-describedby="trade-needs">Trade up</button>
+                  </div>
+                </div>
                 <div class="shelf__search">
                   <label class="visually-hidden" for="shelf-search">Search your parts</label>
                   <div class="input-clear">
@@ -149,22 +159,13 @@
                     </button>
                   </div>
                 </div>
-                <div class="shelf__meta">
-                  <button type="button" class="button shelf__trade-open" id="trade-open" disabled
-                    aria-describedby="trade-needs">Trade up</button>
-                  <span class="shelf__trade-needs" id="trade-needs">Needs 5 spare copies</span>
-                </div>
               </div>
-
-              <!-- New (everything new on this visit), then the categories
-                   (pressing.js) - the other pages' filter toggle. -->
-              <div class="filter-group shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
 
               <!-- Trading up: five spare copies into one new random item. -->
               <div class="trade" id="trade" hidden>
                 <div class="trade__head">
                   <h3 class="trade__title">Trade up</h3>
-                  <p class="trade__hint">Five spare copies trade up into one new random item. The last copy of anything stays on your shelf.</p>
+                  <p class="trade__hint">Five spare bases, patterns or effects trade up into one random shard. The last copy of anything stays on your shelf.</p>
                 </div>
                 <div class="trade__stage" id="trade-stage">
                   <ol class="trade__slots" id="trade-slots" aria-label="Trade-up slots"></ol>

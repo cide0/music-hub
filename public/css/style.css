@@ -8581,7 +8581,7 @@ button.turntable__power:focus-visible {
   display: flex;
   width: fit-content;
   max-width: 100%;
-  margin-bottom: 0.75rem;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -8594,12 +8594,20 @@ button.turntable__power:focus-visible {
   flex: none;
 }
 
+/* The tabs and Trade up in one row (Trade up on the right), the search under them. */
 .shelf__toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.875rem;
+}
+
+.shelf__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 0.625rem 0.75rem;
-  margin-bottom: 0.875rem;
 }
 
 .shelf__toolbar[hidden] {
@@ -8607,7 +8615,6 @@ button.turntable__power:focus-visible {
 }
 
 .shelf__search {
-  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -8615,7 +8622,9 @@ button.turntable__power:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem 0.75rem;
+  margin-left: auto;
 }
 
 .shelf__trade-open {

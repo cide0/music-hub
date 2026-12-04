@@ -6,8 +6,9 @@
  * the blank Test Pressing label), still; Remix and Clear; its name; Press
  * vinyl; and the recipe - everything placed, top layer first, to select,
  * turn, move up or down its stack, or send back. Right, a panel with two
- * tabs: the parts shelf (search, Trade up, the category tabs - New
- * first - and a tile per item) and Your pressings.
+ * tabs: the parts shelf (the category tabs - New first - with Trade up
+ * beside them, the search, a tile per item) and Your pressings. Trading
+ * up turns five spare bases, patterns or effects into one random shard.
  *
  * The half-built record is the draft, stored in store.pressing.draft as it
  * changes ({ name, recipe }, name null while it's the automatic one), so
@@ -2587,9 +2588,12 @@ window.MusicHub = window.MusicHub || {};
 
   /* ---------------------------------------------------------- trade up */
 
-  /** Copies of `id` beyond its first, not counting the draft's. */
+  /**
+   * Copies of `id` beyond its first, not counting the draft's - what can
+   * be traded up. Shards never are: they're what trading up gives.
+   */
   function spareOf(id, pressing, use) {
-    if (id === STANDARD) {
+    if (id === STANDARD || parts.isShard(id)) {
       return 0;
     }
     return Math.max(0, (pressing.parts[id] || 0) - (use[id] || 0) - 1);
@@ -2742,7 +2746,7 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * Trade up: the five copies leave and a newly rolled item arrives in one
+   * Trade up: the five copies leave and a random shard arrives in one
    * `store` write, then the five spin together into a glowing ball in the
    * middle slot, it bursts into the new item, and that drops onto its tile.
    */
@@ -2751,7 +2755,7 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     var slots = trade.slots.slice();
-    var result = parts.roll();
+    var result = parts.shards[Math.floor(Math.random() * parts.shards.length)].id;
     // Playing from here: the write's own change doesn't touch the slots.
     trading = true;
     trade.slots = [];
@@ -2790,7 +2794,7 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     var item = parts.item(result);
-    status('Traded up for ' + item.name + (item.group === 'shard' ? ', a shard' : ''));
+    status('Traded up for ' + item.name + ', a shard');
     playTrade(slots, result).then(function (cardRect) {
       trading = false;
       trade = null;
