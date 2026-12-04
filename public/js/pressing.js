@@ -213,6 +213,20 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
+  /**
+   * The top layer selected (on opening the page): the last one placed
+   * over the base, else the base itself unless it's Standard Black.
+   */
+  function selectTop() {
+    var list = layerList(draft.recipe);
+    if (list.length) {
+      selected = locate(list[list.length - 1].entry);
+    } else {
+      selected = draft.recipe.base !== STANDARD ? { slot: 'base', index: 0 } : null;
+    }
+    autoSelected = true;
+  }
+
   /** Where `entry` sits in the draft now, as { slot, index } - or null. */
   function locate(entry) {
     var found = null;
@@ -348,7 +362,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * A stored draft made safe: known parts of the right kind in each slot,
-   * within the limits (MAX_PARTS in all), the same effect only once, and
+   * within the limits (MAX_PARTS layers over the base), the same effect only once, and
    * no more copies than `owned` holds (the rest dropped, from the top down).
    */
   function cleanDraft(stored, owned) {
@@ -371,7 +385,7 @@ window.MusicHub = window.MusicHub || {};
       var slot = layer.slot;
       var entry = layer.entry;
       var item = entry && parts.item(entry.part);
-      if (!item || item.kind !== KIND_OF[slot] || partCount(recipe) >= MAX_PARTS) {
+      if (!item || item.kind !== KIND_OF[slot] || layerCount(recipe) >= MAX_PARTS) {
         return;
       }
       if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
@@ -779,8 +793,8 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Puts one copy of `id` in the mold, by the slot rules: a base replaces
-   * the one there (back to the shelf); MAX_PARTS in all, of any kinds,
-   * refused past that; the same effect only once. Its
+   * the one there (back to the shelf) and never counts; MAX_PARTS layers
+   * over it, of any kinds, refused past that; the same effect only once. Its
    * seed is rolled now; it goes on top of every layer and is selected.
    */
   function add(id, tile) {
@@ -800,9 +814,8 @@ window.MusicHub = window.MusicHub || {};
     if (leftOf(id, pressing, used(pressing)) <= 0) {
       return;
     }
-    // A new base only adds a layer in place of Standard Black.
-    var adds = slot !== 'base' || (recipe.base === STANDARD && !item.standard);
-    if (adds && partCount(recipe) >= MAX_PARTS) {
+    // The base never counts: a new one only swaps the one there.
+    if (slot !== 'base' && layerCount(recipe) >= MAX_PARTS) {
       refuse(MAX_PARTS + ' layers max');
       return;
     }
@@ -1753,7 +1766,7 @@ window.MusicHub = window.MusicHub || {};
   /**
    * The recipe: everything placed, top layer first, the base last - on
    * wide screens side by side, numbered. Its
-   * title counts the layers against MAX_PARTS (Standard Black isn't one).
+   * title counts the layers over the base against MAX_PARTS.
    */
   function renderRecipe() {
     var recipe = draft.recipe;
@@ -1769,7 +1782,7 @@ window.MusicHub = window.MusicHub || {};
     els.recipeEmpty.hidden = !empty;
     // Nothing in the mold: no recipe at all.
     els.recipeSection.hidden = empty;
-    var count = partCount(recipe);
+    var count = layerCount(recipe);
     // A record pressed before the limit may hold more than MAX_PARTS.
     els.recipeTitle.textContent = empty ? 'Recipe'
       : 'Recipe · ' + (count > MAX_PARTS ? plural(count, 'layer', 'layers') : count + ' of ' + MAX_PARTS + ' layers');
@@ -1917,6 +1930,11 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /** How many parts a record is made of (its base unless it's Standard Black). */
+  /** The layers over the base - what MAX_PARTS limits (the base is swapped, never added). */
+  function layerCount(recipe) {
+    return (recipe.patterns || []).length + (recipe.shards || []).length + (recipe.effects || []).length;
+  }
+
   function partCount(recipe) {
     return (recipe.base && recipe.base !== STANDARD ? 1 : 0)
       + (recipe.patterns || []).length + (recipe.shards || []).length + (recipe.effects || []).length;
@@ -4326,6 +4344,7 @@ window.MusicHub = window.MusicHub || {};
     offscreen = vinyl.pauseOffscreen([]);
     bind();
     showPanel('shelf');
+    selectTop();
     renderAll();
     watchPressButton();
   });

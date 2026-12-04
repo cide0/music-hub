@@ -8658,14 +8658,11 @@ button.recipe-row__layer::before {
     min-height: calc(100svh - var(--navbar-height) - 1px - 3rem);
   }
 
+  /* No box of its own: the cards stand straight on the page. */
   .recipe {
     display: flex;
     flex-direction: column;
     align-self: stretch;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background-color: var(--color-surface);
   }
 
   .recipe__body {
