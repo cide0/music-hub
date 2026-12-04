@@ -8324,6 +8324,32 @@ button.turntable__power:focus-visible {
   height: 18px;
 }
 
+/* Spin / Stop (pressing.js): the record still until it's started. */
+.mold__spin-pause,
+.mold__spin--on .mold__spin-play {
+  display: none;
+}
+
+.mold__spin--on .mold__spin-pause {
+  display: block;
+}
+
+.mold--spinning .mold__record .vinyl__disc {
+  animation-play-state: running;
+}
+
+/* A selected part's outline can't follow it round: hidden while it spins. */
+.mold--spinning .mold__overlay {
+  visibility: hidden;
+}
+
+/* Nothing turns with reduced motion, so there's nothing to start. */
+@media (prefers-reduced-motion: reduce) {
+  .mold__spin {
+    display: none;
+  }
+}
+
 .mold__tools .press__button {
   min-width: 0;
   padding: 0.5rem 1rem;
@@ -8403,6 +8429,7 @@ button.turntable__power:focus-visible {
     position: relative;
     z-index: 1;
     scale: 1.03;
+    border-color: var(--color-accent);
   }
 }
 
@@ -9261,6 +9288,11 @@ button.recipe-row__layer::before {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+/* Auto-fill on the far left, away from Cancel and Trade up. */
+.trade__auto {
+  margin-right: auto;
 }
 
 /* The five spinning together into a ball, its burst, the new item. */

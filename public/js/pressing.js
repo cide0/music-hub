@@ -93,6 +93,8 @@ window.MusicHub = window.MusicHub || {};
   var editing = null;
   // The press is playing on the mold (nothing else may change meanwhile).
   var pressBusy = false;
+  // The record on the mold spinning (the Spin button) - still at first, every visit.
+  var spinning = false;
   // The record in the press on the mold, from the press until it's kept
   // or pressed onto an album: { id, name, recipe, updated }.
   var pressed = null;
@@ -551,6 +553,20 @@ window.MusicHub = window.MusicHub || {};
       paintHidden(row, entry);
     }
     status(parts.item(entry.part).name + (hide ? ' hidden on the mold' : ' shown again'));
+  }
+
+  /**
+   * The record on the mold spinning or still (.mold--spinning in
+   * style.css), and the button saying which (.mold__spin--on) - like the wheel exclusives'
+   * preview.
+   */
+  function toggleSpin() {
+    spinning = !spinning;
+    els.mold.classList.toggle('mold--spinning', spinning);
+    els.spin.classList.toggle('mold__spin--on', spinning);
+    var label = spinning ? 'Stop spinning' : 'Spin';
+    els.spin.setAttribute('aria-label', label);
+    els.spin.title = label;
   }
 
   function renderMold() {
@@ -4155,6 +4171,7 @@ window.MusicHub = window.MusicHub || {};
     els.recipe.addEventListener('click', onRecipeClick);
     els.recipe.addEventListener('pointerdown', onCardDown);
     els.remix.addEventListener('click', remix);
+    els.spin.addEventListener('click', toggleSpin);
     els.clear.addEventListener('click', clearMold);
 
     els.moldName.addEventListener('click', startNaming);
@@ -4304,7 +4321,7 @@ window.MusicHub = window.MusicHub || {};
     }
     [
       ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
-      ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'],
+      ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['spin', 'mold-spin'],
       ['moldName', 'mold-name'], ['moldNameText', 'mold-name-text'], ['moldNameField', 'mold-name-field'],
       ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
       ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],

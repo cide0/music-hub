@@ -146,6 +146,16 @@
                   <span id="press-label">Press vinyl for</span>
                   <span class="price"><svg class="coin" aria-hidden="true"><use href="#coin-icon" /></svg><span class="price__value">500</span><span class="visually-hidden"> coins</span></span>
                 </button>
+                <!-- Spins the record on the mold, or stops it (pressing.js) - the
+                     same button as the wheel exclusives' preview. Still at first. -->
+                <button type="button" class="icon-button mold__tool mold__spin" id="mold-spin" aria-label="Spin" title="Spin">
+                  <svg class="mold__spin-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" />
+                  </svg>
+                  <svg class="mold__spin-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5.5v13l11-6.5z" />
+                  </svg>
+                </button>
               </div>
               <p class="press__short" id="press-short" hidden>Not enough coins</p>
             </div>
@@ -262,7 +272,8 @@
                   <ol class="trade__slots" id="trade-slots" aria-label="Trade-up slots"></ol>
                 </div>
                 <div class="trade__actions">
-                  <button type="button" class="button button--ghost" id="trade-auto">Auto-fill</button>
+                  <button type="button" class="button button--primary trade__auto" id="trade-auto"
+                    title="Fills the empty slots with the spare parts you have the most copies of">Auto-fill</button>
                   <button type="button" class="button button--ghost" id="trade-cancel">Cancel</button>
                   <button type="button" class="button button--primary" id="trade-go" disabled>Trade up</button>
                 </div>
