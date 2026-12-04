@@ -6343,9 +6343,42 @@ window.MusicHub = window.MusicHub || {};
     return layer;
   }
 
+  var LAYER_SLOTS = ['patterns', 'shards', 'effects'];
+
   /**
-   * The layers of a recipe, bottom first - base, patterns, shards,
-   * effects - and the record classes they bring.
+   * A recipe's layers over its base, bottom first, as { slot, index }: in
+   * its `order` (a slot name per layer, bottom first - the n-th
+   * 'patterns' is patterns[n]), any left over after it in the old fixed
+   * order - patterns, shards, effects - which is all there is for a
+   * recipe stored without one.
+   */
+  function layerOrder(recipe) {
+    var next = { patterns: 0, shards: 0, effects: 0 };
+    var count = {};
+    LAYER_SLOTS.forEach(function (slot) {
+      count[slot] = recipe && Array.isArray(recipe[slot]) ? recipe[slot].length : 0;
+    });
+    var list = [];
+    (recipe && Array.isArray(recipe.order) ? recipe.order : []).forEach(function (slot) {
+      if (LAYER_SLOTS.indexOf(slot) !== -1 && next[slot] < count[slot]) {
+        list.push({ slot: slot, index: next[slot] });
+        next[slot] += 1;
+      }
+    });
+    LAYER_SLOTS.forEach(function (slot) {
+      while (next[slot] < count[slot]) {
+        list.push({ slot: slot, index: next[slot] });
+        next[slot] += 1;
+      }
+    });
+    return list;
+  }
+
+  /**
+   * The layers of a recipe, bottom first - the base, then the patterns,
+   * shards and effects in its layerOrder(), every one turned by its angle
+   * and tagged `data-layer="<slot>:<index>"` - and the record classes
+   * they bring.
    */
   function customLayers(recipe, options, animate) {
     var seed = (options && options.seed) || '';
@@ -6364,27 +6397,29 @@ window.MusicHub = window.MusicHub || {};
     nodes.push(drawingLayer(drawingFor(spec, null, randomFrom(base + '|' + seed), animate), 'vinyl__part vinyl__part--base'));
     take(specLooks(spec));
 
-    (recipe.patterns || []).forEach(function (entry) {
+    layerOrder(recipe).forEach(function (at) {
+      var entry = recipe[at.slot][at.index];
       var part = partOf(entry && entry.part);
-      var drawing = part && part.kind === 'pattern' && patternDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)), animate);
-      if (drawing) {
-        nodes.push(drawingLayer(drawing, 'vinyl__part', entry.angle));
+      var node = null;
+      if (at.slot === 'patterns') {
+        var drawing = part && part.kind === 'pattern' && patternDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)), animate);
+        node = drawing ? drawingLayer(drawing, 'vinyl__part', entry.angle) : null;
+      } else if (at.slot === 'shards') {
+        node = shardLayer(entry, animate, false);
+      } else {
+        var effect = part && part.kind === 'effect' && effectDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)));
+        if (effect) {
+          node = div('vinyl__finish');
+          node.style.background = effect.finish.join(', ');
+          if (entry.angle) {
+            node.style.transform = 'rotate(' + Number(entry.angle).toFixed(1) + 'deg)';
+          }
+          take(effect.looks);
+        }
       }
-    });
-    (recipe.shards || []).forEach(function (entry) {
-      var layer = shardLayer(entry, animate, false);
-      if (layer) {
-        nodes.push(layer);
-      }
-    });
-    (recipe.effects || []).forEach(function (entry) {
-      var part = partOf(entry && entry.part);
-      var effect = part && part.kind === 'effect' && effectDrawing(part.type, part.value, randomFrom(seedOf(entry, entry.part)));
-      if (effect) {
-        var finish = div('vinyl__finish');
-        finish.style.background = effect.finish.join(', ');
-        nodes.push(finish);
-        take(effect.looks);
+      if (node) {
+        node.dataset.layer = at.slot + ':' + at.index;
+        nodes.push(node);
       }
     });
     return { nodes: nodes, looks: looks };
@@ -6465,7 +6500,7 @@ window.MusicHub = window.MusicHub || {};
    * or effect as a small record (a pattern or effect over Standard Black,
    * or over White when it's dark itself - `options.base` picks another),
    * a shard as just the broken piece. Options: `seed` (default: the id),
-   * `angle` (pattern or shard, default 0), `base`.
+   * `angle` (pattern, shard or effect, default 0), `base`.
    */
   function renderPart(id, options) {
     var part = partOf(id);
@@ -6489,7 +6524,7 @@ window.MusicHub = window.MusicHub || {};
     } else if (part && part.kind === 'pattern') {
       recipe.patterns.push({ part: id, angle: angle, seed: seed });
     } else if (part && part.kind === 'effect') {
-      recipe.effects.push({ part: id, seed: seed });
+      recipe.effects.push({ part: id, angle: angle, seed: seed });
     }
     return renderCustom(recipe, { label: 'blank', seed: seed });
   }
@@ -6547,6 +6582,7 @@ window.MusicHub = window.MusicHub || {};
     render: render,
     backdrop: backdrop,
     renderCustom: renderCustom,
+    layerOrder: layerOrder,
     backdropCustom: backdropCustom,
     renderAny: renderAny,
     backdropAny: backdropAny,

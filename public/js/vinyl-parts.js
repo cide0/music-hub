@@ -41,12 +41,17 @@
  *
  *   {
  *     base:     'base:translucent:teal',                     // one base id
- *     patterns: [{ part: 'pattern:marble:gold', angle: 40, seed: 'k3j9x2' }],  // up to 3, bottom first
- *     shards:   [{ part: 'shard:quarter:Black & White Marble', angle: 90, seed: '...' }], // up to 12, bottom first
- *     effects:  [{ part: 'effect:glitter:silver', seed: '...' }],            // up to 3
+ *     patterns: [{ part: 'pattern:marble:gold', angle: 40, seed: 'k3j9x2' }],  // up to 3
+ *     shards:   [{ part: 'shard:quarter:Black & White Marble', angle: 90, seed: '...' }],
+ *     effects:  [{ part: 'effect:glitter:silver', angle: 0, seed: '...' }],  // up to 3
+ *     order:    ['patterns', 'effects', 'shards'],   // the layers over the base, bottom first
  *   }
  *
- * `angle` is in degrees, clockwise; `seed` any string - the marbling,
+ * 6 layers at most (the base counts unless it's Standard Black). `order`
+ * interleaves the three lists - its n-th 'patterns' is patterns[n] - so any
+ * part can lie over any other (MusicHub.vinyl.layerOrder reads it); a
+ * recipe without one (pressed before it) stacks patterns, then shards,
+ * then effects. `angle` is in degrees, clockwise; `seed` any string - the marbling,
  * splatter, glitter and break edges come from it, so the same recipe always
  * draws the same record.
  *

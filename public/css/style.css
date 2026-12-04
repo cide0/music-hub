@@ -8372,8 +8372,7 @@ button.turntable__power:focus-visible {
   height: 20px;
 }
 
-/* The card being dragged rides above the others, which make way; the
-   parts of other kinds dim, as it can only move among its own. */
+/* The card being dragged rides above the others, which make way. */
 .recipe-row--dragging {
   position: relative;
   z-index: 2;
@@ -8385,16 +8384,6 @@ button.turntable__power:focus-visible {
 
 .recipe-row--dragging .recipe-row__handle {
   cursor: grabbing;
-}
-
-.recipe__list--sorting .recipe-row {
-  transition: opacity 0.15s ease;
-}
-
-.recipe__list[data-sorting='effects'] .recipe-row:not([data-slot='effects']),
-.recipe__list[data-sorting='shards'] .recipe-row:not([data-slot='shards']),
-.recipe__list[data-sorting='patterns'] .recipe-row:not([data-slot='patterns']) {
-  opacity: 0.4;
 }
 
 /*
@@ -8427,6 +8416,16 @@ button.turntable__power:focus-visible {
     margin: -0.25rem;
     overflow-x: auto;
     scrollbar-width: thin;
+  }
+
+  /* The cards centred - by their outer margins, so a row too wide for the
+     box still scrolls from its first card. */
+  .recipe-row:first-child {
+    margin-left: auto;
+  }
+
+  .recipe-row:last-child {
+    margin-right: auto;
   }
 
   /* A card: its number, the handle and the × along the top, the part in

@@ -177,7 +177,42 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function emptyRecipe() {
-    return { base: STANDARD, patterns: [], shards: [], effects: [] };
+    return { base: STANDARD, patterns: [], shards: [], effects: [], order: [] };
+  }
+
+  /**
+   * The layers over the base, bottom first: [{ slot, entry }] - in the
+   * recipe's `order`, any part over any other (vinyl.layerOrder).
+   */
+  function layerList(recipe) {
+    return vinyl.layerOrder(recipe).map(function (at) {
+      return { slot: at.slot, entry: recipe[at.slot][at.index] };
+    });
+  }
+
+  /** `recipe`'s lists and `order` rebuilt from `list` ([{ slot, entry }], bottom first). */
+  function setLayers(recipe, list) {
+    recipe.patterns = [];
+    recipe.shards = [];
+    recipe.effects = [];
+    recipe.order = [];
+    list.forEach(function (layer) {
+      recipe[layer.slot].push(layer.entry);
+      recipe.order.push(layer.slot);
+    });
+  }
+
+  /** Where `entry` sits in the draft now, as { slot, index } - or null. */
+  function locate(entry) {
+    var found = null;
+    ['patterns', 'shards', 'effects'].some(function (slot) {
+      var index = draft.recipe[slot].indexOf(entry);
+      if (index !== -1) {
+        found = { slot: slot, index: index };
+      }
+      return !!found;
+    });
+    return found;
   }
 
   function clone(value) {
@@ -247,7 +282,7 @@ window.MusicHub = window.MusicHub || {};
     return slot === 'base' ? !!editing : !!(entry && entry.locked);
   }
 
-  /** Whether the part at `slot` can be turned: a pattern or shard that isn't locked. */
+  /** Whether the part at `slot` can be turned: any but the base, unless it's locked. */
   function canTurn(slot, entry) {
     return turnable(slot) && !isLocked(slot, entry);
   }
@@ -265,18 +300,20 @@ window.MusicHub = window.MusicHub || {};
 
   /** A pressed record's recipe for the mold: every entry of it locked. */
   function lockedRecipe(recipe) {
-    var copy = { base: recipe.base || STANDARD, patterns: [], shards: [], effects: [] };
-    ['patterns', 'shards', 'effects'].forEach(function (slot) {
-      (Array.isArray(recipe[slot]) ? recipe[slot] : []).forEach(function (entry) {
-        if (!entry || typeof entry.part !== 'string') {
-          return;
-        }
-        var locked = { part: entry.part, seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : entry.part, locked: true };
-        if (slot !== 'effects') {
-          locked.angle = normalAngle(Number(entry.angle) || 0);
-        }
-        copy[slot].push(locked);
+    var copy = emptyRecipe();
+    copy.base = recipe.base || STANDARD;
+    layerList(recipe).forEach(function (layer) {
+      var entry = layer.entry;
+      if (!entry || typeof entry.part !== 'string') {
+        return;
+      }
+      copy[layer.slot].push({
+        part: entry.part,
+        seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : entry.part,
+        angle: normalAngle(Number(entry.angle) || 0),
+        locked: true,
       });
+      copy.order.push(layer.slot);
     });
     return copy;
   }
@@ -289,7 +326,7 @@ window.MusicHub = window.MusicHub || {};
   }
 
   function turnable(slot) {
-    return slot === 'patterns' || slot === 'shards';
+    return slot === 'patterns' || slot === 'shards' || slot === 'effects';
   }
 
   function selectedEntry() {
@@ -318,25 +355,27 @@ window.MusicHub = window.MusicHub || {};
     if (base && base.kind === 'base' && !base.standard && take(base.id)) {
       recipe.base = base.id;
     }
-    ['patterns', 'shards', 'effects'].forEach(function (slot) {
-      (Array.isArray(source[slot]) ? source[slot] : []).forEach(function (entry) {
-        var item = entry && parts.item(entry.part);
-        if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]
-          || partCount(recipe) >= MAX_PARTS) {
-          return;
-        }
-        if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
-          return;
-        }
-        if (!take(item.id)) {
-          return;
-        }
-        var clean = { part: item.id, seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : newSeed() };
-        if (slot !== 'effects') {
-          clean.angle = normalAngle(Number(entry.angle) || 0);
-        }
-        recipe[slot].push(clean);
+    // Bottom layer first, in the stored order.
+    layerList(source).forEach(function (layer) {
+      var slot = layer.slot;
+      var entry = layer.entry;
+      var item = entry && parts.item(entry.part);
+      if (!item || item.kind !== KIND_OF[slot] || recipe[slot].length >= LIMITS[slot]
+        || partCount(recipe) >= MAX_PARTS) {
+        return;
+      }
+      if (slot === 'effects' && recipe.effects.some(function (other) { return other.part === item.id; })) {
+        return;
+      }
+      if (!take(item.id)) {
+        return;
+      }
+      recipe[slot].push({
+        part: item.id,
+        seed: typeof entry.seed === 'string' && entry.seed ? entry.seed : newSeed(),
+        angle: normalAngle(Number(entry.angle) || 0),
       });
+      recipe.order.push(slot);
     });
     var name = stored && typeof stored.name === 'string' && stored.name.trim() ? stored.name.slice(0, NAME_MAX) : null;
     return { name: name, recipe: recipe };
@@ -475,14 +514,12 @@ window.MusicHub = window.MusicHub || {};
     els.moldNew.hidden = !editing;
   }
 
-  /** The layer of the part at `slot` / `index` in the mold's record (patterns and shards). */
+  /** The layer of the part at `slot` / `index` in the mold's record (any but the base). */
   function layerOf(slot, index) {
-    var disc = els.moldRecord.querySelector('.vinyl__disc');
-    if (!disc || !turnable(slot)) {
+    if (!turnable(slot)) {
       return null;
     }
-    var offset = slot === 'patterns' ? 1 : 1 + draft.recipe.patterns.length;
-    return disc.children[offset + index] || null;
+    return els.moldRecord.querySelector('.vinyl__disc > [data-layer="' + slot + ':' + index + '"]');
   }
 
   function svg(tag, attributes) {
@@ -588,7 +625,7 @@ window.MusicHub = window.MusicHub || {};
    * Puts one copy of `id` in the mold, by the slot rules: a base replaces
    * the one there (back to the shelf); MAX_PARTS in all, 3 patterns and 3
    * effects at most, refused past that; the same effect only once. Its
-   * seed is rolled now; it goes on top of its stack and is selected.
+   * seed is rolled now; it goes on top of every layer and is selected.
    */
   function add(id, tile) {
     var item = parts.item(id);
@@ -623,11 +660,9 @@ window.MusicHub = window.MusicHub || {};
         refuse(item.name + ' is on already - the same effect can’t go on twice');
         return;
       }
-      var entry = { part: id, seed: newSeed() };
-      if (slot !== 'effects') {
-        entry.angle = 0;
-      }
-      recipe[slot].push(entry);
+      // On top of everything.
+      recipe[slot].push({ part: id, seed: newSeed(), angle: 0 });
+      recipe.order.push(slot);
     }
     selected = { slot: slot, index: slot === 'base' ? 0 : recipe[slot].length - 1 };
     autoSelected = true;
@@ -662,14 +697,16 @@ window.MusicHub = window.MusicHub || {};
     var name = parts.item(entry.part).name;
     if (slot === 'base') {
       draft.recipe.base = STANDARD;
-    } else {
-      draft.recipe[slot].splice(index, 1);
-    }
-    if (selected && selected.slot === slot) {
-      if (selected.index === index || slot === 'base') {
+      if (selected && selected.slot === 'base') {
         selected = null;
-      } else if (selected.index > index) {
-        selected.index -= 1;
+      }
+    } else {
+      var keep = selected && selected.slot !== 'base' ? selectedEntry() : null;
+      setLayers(draft.recipe, layerList(draft.recipe).filter(function (layer) {
+        return layer.entry !== entry;
+      }));
+      if (selected && selected.slot !== 'base') {
+        selected = keep && keep !== entry ? locate(keep) : null;
       }
     }
     saveDraft();
@@ -679,36 +716,34 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * Moves the part at `slot` / `index` to `to` in its stack (a higher index
-   * is a higher layer) - dropped there with its drag handle, or one layer
-   * at a time with the arrow keys on it.
+   * The layers put in `list`'s order ([{ slot, entry }], bottom first) -
+   * after a drag on `entry`'s handle, or an arrow key on it. Any part can
+   * lie over any other; only the base stays at the bottom.
    */
-  function moveTo(slot, index, to) {
-    var list = draft.recipe[slot];
-    // A new part moves past locked ones; a locked one stays put.
-    if (!list || to === index || to < 0 || to >= list.length || isLocked(slot, list[index])) {
+  function reorder(list, entry) {
+    var before = layerList(draft.recipe);
+    var same = list.length === before.length && list.every(function (layer, i) {
+      return layer.entry === before[i].entry;
+    });
+    if (same) {
       renderRecipe();
       return;
     }
-    var entry = list.splice(index, 1)[0];
-    list.splice(to, 0, entry);
-    selected = { slot: slot, index: to };
+    var from = before.findIndex(function (layer) { return layer.entry === entry; });
+    var to = list.findIndex(function (layer) { return layer.entry === entry; });
+    setLayers(draft.recipe, list);
+    selected = locate(entry);
     autoSelected = false;
     saveDraft();
     sound('clack');
     renderMold();
     renderRecipe();
-    var handle = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] .recipe-row__handle');
-    if (handle) {
-      handle.focus();
-    } else {
-      var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] .recipe-row__select');
-      if (row) {
-        row.focus();
-      }
+    var at = selected && els.recipe.querySelector('[data-slot="' + selected.slot + '"][data-index="' + selected.index + '"]');
+    var focus = at && (at.querySelector('.recipe-row__handle') || at.querySelector('.recipe-row__select'));
+    if (focus) {
+      focus.focus();
     }
-    var top = list.length - to;
-    status(parts.item(entry.part).name + (to > index ? ' moved up' : ' moved down') + ', ' + ordinal(top) + ' from the top of its stack');
+    status(parts.item(entry.part).name + (to > from ? ' moved up' : ' moved down') + ', ' + ordinal(list.length - to) + ' layer from the top');
   }
 
   function ordinal(n) {
@@ -717,19 +752,23 @@ window.MusicHub = window.MusicHub || {};
 
   /* ------------------------------------------- the recipe: dragging */
 
-  // A recipe card being dragged by its handle: { pointer, row, slot, from,
-  // grab, horizontal }. Only within its own stack (effects always lie over
-  // shards, shards over patterns); the others dim while it moves.
+  // A recipe card being dragged by its handle: { pointer, handle, row,
+  // grab, horizontal } - anywhere among the others but the base.
   var sorting = null;
 
   function axis(rect, horizontal) {
     return horizontal ? { start: rect.left, size: rect.width } : { start: rect.top, size: rect.height };
   }
 
-  function stackRows(slot) {
+  /** The cards that can change places, top layer first: all but the base's. */
+  function layerRows() {
     return Array.prototype.filter.call(els.recipe.children, function (row) {
-      return row.dataset.slot === slot;
+      return row.dataset.slot !== 'base';
     });
+  }
+
+  function rowEntry(row) {
+    return draft.recipe[row.dataset.slot][Number(row.dataset.index)];
   }
 
   function onHandleDown(event) {
@@ -745,16 +784,12 @@ window.MusicHub = window.MusicHub || {};
       pointer: event.pointerId,
       handle: handle,
       row: row,
-      slot: row.dataset.slot,
-      from: Number(row.dataset.index),
       grab: pos - axis(row.getBoundingClientRect(), horizontal).start,
       horizontal: horizontal,
     };
     handle.setPointerCapture(event.pointerId);
     handle.focus({ preventScroll: true });
     row.classList.add('recipe-row--dragging');
-    els.recipe.classList.add('recipe__list--sorting');
-    els.recipe.dataset.sorting = sorting.slot;
   }
 
   function onHandleMove(event) {
@@ -764,7 +799,7 @@ window.MusicHub = window.MusicHub || {};
     var row = sorting.row;
     var horizontal = sorting.horizontal;
     var pos = (horizontal ? event.clientX : event.clientY) - sorting.grab;
-    var rows = stackRows(sorting.slot);
+    var rows = layerRows();
     var at = rows.indexOf(row);
     var size = axis(row.getBoundingClientRect(), horizontal).size;
     // Past the middle of the card before it (or after it): change places.
@@ -795,15 +830,15 @@ window.MusicHub = window.MusicHub || {};
     }
     var done = sorting;
     sorting = null;
-    els.recipe.classList.remove('recipe__list--sorting');
-    delete els.recipe.dataset.sorting;
-    var rows = stackRows(done.slot);
-    // The list shows the top layer first, so its first card is the stack's last.
-    var to = rows.length - 1 - rows.indexOf(done.row);
-    if (event.type === 'pointercancel') {
-      to = done.from;
+    if (event.type === 'pointercancel' || !done.row.isConnected) {
+      renderRecipe();
+      return;
     }
-    moveTo(done.slot, done.from, to);
+    // The cards show the top layer first; the layers go bottom first.
+    var list = layerRows().map(function (row) {
+      return { slot: row.dataset.slot, entry: rowEntry(row) };
+    }).reverse();
+    reorder(list, rowEntry(done.row));
   }
 
   /** Arrow keys on a handle: ← / ↑ a layer up, → / ↓ a layer down. */
@@ -814,12 +849,16 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     event.preventDefault();
-    var row = handle.closest('.recipe-row');
-    var index = Number(row.dataset.index);
-    var list = draft.recipe[row.dataset.slot];
-    if (index + by >= 0 && index + by < list.length) {
-      moveTo(row.dataset.slot, index, index + by);
+    var entry = rowEntry(handle.closest('.recipe-row'));
+    var list = layerList(draft.recipe);
+    var from = list.findIndex(function (layer) { return layer.entry === entry; });
+    var to = from + by;
+    if (from === -1 || to < 0 || to >= list.length) {
+      return;
     }
+    var moved = list.splice(from, 1)[0];
+    list.splice(to, 0, moved);
+    reorder(list, entry);
   }
 
   /** Ticks for every multiple of STEP passed between two angles. */
@@ -871,11 +910,9 @@ window.MusicHub = window.MusicHub || {};
    */
   function clearMold() {
     if (editing) {
-      ['patterns', 'shards', 'effects'].forEach(function (slot) {
-        draft.recipe[slot] = draft.recipe[slot].filter(function (entry) {
-          return entry.locked;
-        });
-      });
+      setLayers(draft.recipe, layerList(draft.recipe).filter(function (layer) {
+        return layer.entry.locked;
+      }));
       selected = null;
       sound('unclack');
       renderAll();
@@ -910,40 +947,44 @@ window.MusicHub = window.MusicHub || {};
     return Math.atan2(x - circle.x, circle.y - y) * 180 / Math.PI;
   }
 
+  // Where the mold was last tapped: tapping the same spot again goes a layer deeper.
+  var lastTap = null;
+
   /**
-   * A tap on the mold selects what's there: the top shard under it - or,
-   * where there's none, the top pattern (again: the one under it, and so
-   * round), else the base.
+   * A tap on the mold selects what's there: the shards under it, top one
+   * first, then the layers covering the whole record, top down, then the
+   * base - the first of them, or, tapping the same spot again, the next
+   * one down (past the last: nothing).
    */
   function selectAt(x, y) {
     if (!overMold(x, y)) {
       return;
     }
-    var shards = Array.prototype.slice.call(els.moldRecord.querySelectorAll('.vinyl__shard'));
-    var hits = document.elementsFromPoint(x, y);
-    for (var i = 0; i < hits.length; i += 1) {
-      var layer = hits[i].closest && hits[i].closest('.vinyl__shard');
-      if (layer && shards.indexOf(layer) !== -1) {
-        select('shards', shards.indexOf(layer));
-        return;
+    var keys = [];
+    document.elementsFromPoint(x, y).forEach(function (hit) {
+      var layer = hit.closest && hit.closest('.vinyl__shard[data-layer]');
+      if (layer && els.moldRecord.contains(layer) && keys.indexOf(layer.dataset.layer) === -1) {
+        keys.push(layer.dataset.layer);
       }
+    });
+    vinyl.layerOrder(draft.recipe).reverse().forEach(function (at) {
+      if (at.slot !== 'shards') {
+        keys.push(at.slot + ':' + at.index);
+      }
+    });
+    if (draft.recipe.base !== STANDARD) {
+      keys.push('base:0');
     }
-    var patterns = draft.recipe.patterns.length;
-    if (patterns) {
-      var next = patterns - 1;
-      if (selected && selected.slot === 'patterns') {
-        next = selected.index - 1;
-      }
-      if (next >= 0) {
-        select('patterns', next);
-        return;
-      }
-    }
-    if (draft.recipe.base !== STANDARD && !(selected && selected.slot === 'base')) {
-      select('base', 0);
+    var again = lastTap && Math.abs(lastTap.x - x) < 12 && Math.abs(lastTap.y - y) < 12;
+    lastTap = { x: x, y: y };
+    var at = again && selected ? keys.indexOf(selected.slot + ':' + selected.index) : -1;
+    var next = keys[at + 1];
+    if (!next) {
+      select(null);
       return;
     }
-    select(null);
+    var split = next.indexOf(':');
+    select(next.slice(0, split), Number(next.slice(split + 1)));
   }
 
   var turn = null;
@@ -1139,9 +1180,9 @@ window.MusicHub = window.MusicHub || {};
       tools.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
       tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
-    // A handle to drag it to another place in its stack - only where
-    // there's another part of its kind to change places with.
-    if (slot !== 'base' && draft.recipe[slot].length > 1) {
+    // A handle to drag it to another layer - only where there's another
+    // part to change places with.
+    if (slot !== 'base' && draft.recipe.order.length > 1) {
       var handle = el('button', 'recipe-row__handle');
       handle.type = 'button';
       handle.setAttribute('aria-label', 'Move ' + item.name + ': drag, or use the arrow keys');
@@ -1168,10 +1209,8 @@ window.MusicHub = window.MusicHub || {};
   function renderRecipe() {
     var recipe = draft.recipe;
     var rows = [];
-    ['effects', 'shards', 'patterns'].forEach(function (slot) {
-      for (var i = recipe[slot].length - 1; i >= 0; i -= 1) {
-        rows.push(recipeRow(slot, i, rows.length + 1));
-      }
+    vinyl.layerOrder(recipe).reverse().forEach(function (at) {
+      rows.push(recipeRow(at.slot, at.index, rows.length + 1));
     });
     var empty = !editing && isEmpty(recipe);
     if (!empty) {
