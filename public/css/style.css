@@ -12231,9 +12231,11 @@ body:has(.pressing) {
    runs through its letters, left to right: each one in turn lifts a
    little and lights up in the power button's neon, like a level meter
    catching the beat. Paused, the wave holds where it is. One line: a name
-   too long for it ends in "..." (the whole of it in its title), rather
-   than wrapping down into the arrow beside the turntable. Cut off only
-   at the side, so the wave's lift and glow still show above and below. */
+   too long for it slides along it and back (collection.js
+   slideTrackName), rather than wrapping down into the arrow beside the
+   turntable - or, with reduced motion, ends in "..." (the whole of it in
+   its title). Cut off only at the side, so the wave's lift and glow
+   still show above and below. */
 .player__track {
   min-width: 0;
   margin: 0;
@@ -12341,6 +12343,16 @@ body:has(.pressing) {
 @keyframes player-save-ring {
   0% { transform: scale(1); opacity: 0.9; }
   100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* Sliding, the name moves as one block, and no "..." is left at the
+   line's end. */
+.player__track--sliding {
+  text-overflow: clip;
+}
+
+.player__track--sliding .player__track-name {
+  display: inline-block;
 }
 
 /* Inline, so the "..." can come after any letter, even partway through

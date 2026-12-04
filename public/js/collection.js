@@ -29,6 +29,13 @@ window.MusicHub = window.MusicHub || {};
   // Spotify for a record no longer playing is ignored.
   var playRun = 0;
   var playerParts = null;
+  // The track name sliding along its line (slideTrackName): its
+  // animation, and how far it slides.
+  var trackSlide = null;
+  var trackSlideBy = 0;
+  // How fast it slides, and how long it holds at either end.
+  var TRACK_SLIDE_PX_PER_S = 40;
+  var TRACK_SLIDE_HOLD_MS = 1600;
   // What's on the turntable: { vinyl, record, started, tracks, fraction,
   // elsewhere, offAlbum, at, expect, playing, listenedMs, powerPending,
   // powerAt } - see openPlayer.
@@ -939,6 +946,7 @@ window.MusicHub = window.MusicHub || {};
     els.track.title = name;
     els.track.classList.toggle('player__track--paused', !playing);
     els.song.hidden = false;
+    slideTrackName();
     els.trackCount.textContent = number + '/' + count;
     els.trackCount.setAttribute('aria-label', 'Track ' + number + ' of ' + count + ': the album\u2019s tracks');
     els.trackCountWrap.hidden = false;
@@ -947,8 +955,50 @@ window.MusicHub = window.MusicHub || {};
     showSaveButton(song);
   }
 
+  /**
+   * A track name too long for its line slides along it, like Spotify's:
+   * held at its start, eased along to its end, held there, and back -
+   * over and over. One that fits stays still. With reduced motion it
+   * stays still too, ending in "..." (style.css). Measured again when the
+   * name or the line's width changes (a ResizeObserver, see init).
+   */
+  function slideTrackName() {
+    var by = 0;
+    if (els.song && !els.song.hidden && !reducedMotion()) {
+      // The name's own width (unlike the line's scrollWidth, not moved by
+      // the slide), and a few pixels more, so the last letter's glow
+      // clears the edge.
+      var over = els.trackName.offsetWidth - els.track.clientWidth;
+      by = over > 1 ? over + 4 : 0;
+    }
+    if (by === trackSlideBy && (trackSlide || !by)) {
+      return;
+    }
+    if (trackSlide) {
+      trackSlide.cancel();
+      trackSlide = null;
+    }
+    trackSlideBy = by;
+    els.track.classList.toggle('player__track--sliding', !!by);
+    if (!by) {
+      return;
+    }
+    var travel = by / TRACK_SLIDE_PX_PER_S * 1000;
+    var hold = TRACK_SLIDE_HOLD_MS;
+    var total = 2 * (travel + hold);
+    var end = '-' + by + 'px 0';
+    trackSlide = els.trackName.animate([
+      { translate: '0 0', offset: 0 },
+      { translate: '0 0', offset: hold / total, easing: 'ease-in-out' },
+      { translate: end, offset: (hold + travel) / total },
+      { translate: end, offset: (2 * hold + travel) / total, easing: 'ease-in-out' },
+      { translate: '0 0', offset: 1 },
+    ], { duration: total, iterations: Infinity });
+  }
+
   function hideTrack() {
     els.song.hidden = true;
+    slideTrackName();
     els.trackCountWrap.hidden = true;
     els.trackCountWrap.classList.remove('player__count-wrap--open');
     els.savedCount.hidden = true;
@@ -3215,6 +3265,9 @@ window.MusicHub = window.MusicHub || {};
     els.track = document.getElementById('player-track');
     els.trackName = document.getElementById('player-track-name');
     els.trackLabel = document.getElementById('player-track-label');
+    if (window.ResizeObserver) {
+      new ResizeObserver(slideTrackName).observe(els.track);
+    }
     els.trackCount = document.getElementById('player-count');
     els.trackCountWrap = document.getElementById('player-count-wrap');
     els.savedCount = document.getElementById('player-saved-count');
