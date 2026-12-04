@@ -2298,8 +2298,16 @@ window.MusicHub = window.MusicHub || {};
     tile.node.setAttribute('aria-label', item.name + ', ' + spoken + (fresh ? ', new' : ''));
   }
 
-  /** The tabs, their names only: New, Bases, Patterns, Effects, Shards. */
-  function renderCategoryTabs() {
+  /**
+   * The tabs, their names only. New is greyed out while nothing is new -
+   * unless it's the open tab (its last new item just went in the mold),
+   * so the shelf doesn't jump away; once left, it's greyed out.
+   */
+  function renderCategoryTabs(pressing) {
+    var anyNew = Object.keys(visitNew).some(function (id) {
+      var item = parts.item(id);
+      return newCount(id) > 0 && item && !item.standard && pressing.parts[id];
+    });
     TABS.forEach(function (cat) {
       var button = els.shelfTabs.querySelector('[data-kind="' + cat.kind + '"]');
       if (!button) {
@@ -2315,6 +2323,7 @@ window.MusicHub = window.MusicHub || {};
       button.classList.toggle('filter-button--active', active);
       button.setAttribute('aria-selected', active ? 'true' : 'false');
       button.tabIndex = active ? 0 : -1;
+      button.disabled = cat.kind === NEW_TAB.kind && !anyNew && !active;
       button.textContent = cat.label;
     });
     els.grid.setAttribute('aria-labelledby', 'shelf-tab-' + category);
@@ -2332,7 +2341,7 @@ window.MusicHub = window.MusicHub || {};
     els.tradeOpen.disabled = spares < TRADE_SIZE || trading;
     els.tradeNeeds.hidden = spares >= TRADE_SIZE;
 
-    renderCategoryTabs();
+    renderCategoryTabs(pressing);
 
     var list;
     if (trade) {
@@ -2386,22 +2395,26 @@ window.MusicHub = window.MusicHub || {};
     els.noMatch.hidden = !noMatch;
   }
 
+  /** Arrow keys, Home and End move between the tabs that can be opened. */
   function onShelfTabsKey(event) {
-    var index = TABS.map(function (cat) { return cat.kind; }).indexOf(category);
+    var kinds = TABS.map(function (cat) { return cat.kind; }).filter(function (kind) {
+      return !els.shelfTabs.querySelector('[data-kind="' + kind + '"]').disabled;
+    });
+    var index = kinds.indexOf(category);
     var next = index;
     if (event.key === 'ArrowRight') {
-      next = (index + 1) % TABS.length;
+      next = (index + 1) % kinds.length;
     } else if (event.key === 'ArrowLeft') {
-      next = (index - 1 + TABS.length) % TABS.length;
+      next = (index - 1 + kinds.length) % kinds.length;
     } else if (event.key === 'Home') {
       next = 0;
     } else if (event.key === 'End') {
-      next = TABS.length - 1;
+      next = kinds.length - 1;
     } else {
       return;
     }
     event.preventDefault();
-    showCategory(TABS[next].kind);
+    showCategory(kinds[next]);
     els.shelfTabs.querySelector('[data-kind="' + category + '"]').focus();
   }
 
