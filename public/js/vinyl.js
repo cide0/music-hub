@@ -759,35 +759,113 @@ window.MusicHub = window.MusicHub || {};
     return svg;
   }
 
-  /** Bands of the other colours across the base, bent into veins. */
+  /**
+   * A smooth random field over the canvas: a few sine waves running in
+   * random directions, summed - about -1 to 1. Drawn shapes bent by it stay
+   * vector paths, so they're sharp at any size; turbulence through an SVG
+   * filter (warp) bends them pixel by pixel, which steps and blurs thin
+   * shapes like veins.
+   */
+  function flowField(random, frequency, waves) {
+    var list = [];
+    var total = 0;
+    for (var i = 0; i < waves; i++) {
+      var heading = random() * 2 * Math.PI;
+      var reach = frequency * between(random, 0.55, 1.6) * (1 + i * 0.45);
+      var weight = 1 / (1 + i * 0.6);
+      list.push({ kx: Math.cos(heading) * reach, ky: Math.sin(heading) * reach, phase: random() * 2 * Math.PI, weight: weight });
+      total += weight;
+    }
+    return function (x, y) {
+      var value = 0;
+      for (var w = 0; w < list.length; w++) {
+        value += list[w].weight * Math.sin(list[w].kx * x + list[w].ky * y + list[w].phase);
+      }
+      return value / total;
+    };
+  }
+
+  /**
+   * Bends points through two flow fields, twice over (the second bend
+   * reads the field where the first one left the point), `strength` far
+   * at most - the folds of marbling, as vector shapes.
+   */
+  function bender(random, frequency, strength) {
+    var fields = [flowField(random, frequency, 4), flowField(random, frequency, 4), flowField(random, frequency * 1.9, 3), flowField(random, frequency * 1.9, 3)];
+    return function (x, y) {
+      var x1 = x + strength * fields[0](x, y);
+      var y1 = y + strength * fields[1](x, y);
+      return {
+        x: x1 + strength * 0.45 * fields[2](x1, y1),
+        y: y1 + strength * 0.45 * fields[3](x1, y1),
+      };
+    };
+  }
+
+  /**
+   * Veins of the other colours through the base, swelling and thinning,
+   * folded round each other, with fine hairline veins between - drawn as
+   * smooth paths, so their edges stay sharp.
+   */
   function marbleArt(colors, random, angle) {
     var svg = svgCanvas();
-    var group = svgNode('g', { filter: warp(svg, random, '0.010 0.017', 75, 0.7) });
-    group.appendChild(svgNode('rect', { x: -60, y: -60, width: 320, height: 320 }, { fill: colors[0] }));
+    svg.appendChild(svgNode('rect', { x: 0, y: 0, width: 200, height: 200 }, { fill: colors[0] }));
 
-    var bands = svgNode('g', { transform: 'rotate(' + angle + ' 100 100)' });
+    var bend = bender(random, 0.03, 38);
+    var thickness = flowField(random, 0.05, 3);
+    var group = svgNode('g', { transform: 'rotate(' + angle + ' 100 100)' });
     var veins = colors.slice(1);
-    for (var y = -70, i = 0; y < 270; i++) {
-      var height = between(random, 5, 24);
-      bands.appendChild(svgNode('rect', { x: -80, y: y.toFixed(1), width: 360, height: height.toFixed(1) }, {
-        fill: veins[i % veins.length],
-        opacity: between(random, 0.6, 1).toFixed(2),
-      }));
-      y += height + between(random, 6, 30);
+    // The band's edges, across the canvas (and well past it: the bends
+    // and the rotation pull them in), one point every 6.
+    function edge(y, from, swell) {
+      var points = [];
+      for (var x = -110; x <= 310; x += 6) {
+        var off = swell ? swell * (0.25 + 0.75 * (thickness(x, from) + 1) / 2) : 0;
+        points.push(bend(x, y + off));
+      }
+      return points;
     }
-    group.appendChild(bands);
+    for (var y = -80, i = 0; y < 280; i++) {
+      var height = between(random, 3, 16);
+      var top = edge(y, y, 0);
+      var bottom = edge(y, y, height).reverse();
+      group.appendChild(svgNode('path', { d: smoothLoop(top.concat(bottom)) }, {
+        fill: veins[i % veins.length],
+        opacity: between(random, 0.75, 1).toFixed(2),
+      }));
+      y += height + between(random, 5, 24);
+    }
+
+    // Hairlines: thin threads of the colours, lighter and darker, along
+    // the same folds.
+    var threads = svgNode('g', {}, { fill: 'none', strokeLinecap: 'round' });
+    for (var t = 0; t < 10; t++) {
+      var at = between(random, -60, 260);
+      var points = edge(at, at, 0);
+      var d = 'M' + xy(points[0]);
+      for (var p = 1; p < points.length - 1; p++) {
+        d += ' Q' + xy(points[p]) + ' ' + xy({ x: (points[p].x + points[p + 1].x) / 2, y: (points[p].y + points[p + 1].y) / 2 });
+      }
+      var shade = veins[t % veins.length];
+      threads.appendChild(svgNode('path', { d: d, 'stroke-width': between(random, 0.5, 1.3).toFixed(2) }, {
+        stroke: t % 2 ? lighter(shade, 35) : darker(shade, 30),
+        opacity: between(random, 0.45, 0.8).toFixed(2),
+      }));
+    }
+    group.appendChild(threads);
     svg.appendChild(group);
     return svg;
   }
 
   /**
    * Twisted wedges wound out from the middle - each arm is the band between
-   * two spirals, like a lollipop - loosened up a little by turbulence.
+   * two spirals, like a lollipop - loosened up a little by a gentle bend.
    */
   function swirlArt(colors, random, angle, full) {
     var svg = svgCanvas();
-    var group = svgNode('g', { filter: warp(svg, random, '0.014', 10, 0.6) });
-    group.appendChild(svgNode('rect', { x: -60, y: -60, width: 320, height: 320 }, { fill: colors[0] }));
+    svg.appendChild(svgNode('rect', { x: 0, y: 0, width: 200, height: 200 }, { fill: colors[0] }));
+    var group = svgNode('g');
+    var wobble = [flowField(random, 0.05, 3), flowField(random, 0.05, 3)];
 
     // `full`: one arm per colour, filling the whole disc between them (a
     // rainbow swirl) rather than arms of colour over a base.
@@ -797,7 +875,11 @@ window.MusicHub = window.MusicHub || {};
     var width = full ? (2 * Math.PI / arms) + 0.04 : Math.PI / arms;
     var start = angle * Math.PI / 180;
     function point(theta, radius) {
-      return (100 + radius * Math.cos(theta)).toFixed(1) + ' ' + (100 + radius * Math.sin(theta)).toFixed(1);
+      var x = 100 + radius * Math.cos(theta);
+      var y = 100 + radius * Math.sin(theta);
+      // Bent less near the middle, so the arms still meet there.
+      var give = 4.5 * Math.min(1, radius / 30);
+      return { x: x + give * wobble[0](x, y), y: y + give * wobble[1](x, y) };
     }
     for (var arm = 0; arm < arms; arm++) {
       var outward = [];
@@ -808,7 +890,7 @@ window.MusicHub = window.MusicHub || {};
         outward.push(point(theta, t * 150));
         inward.unshift(point(theta + width, t * 150));
       }
-      group.appendChild(svgNode('path', { d: 'M' + outward.concat(inward).join(' L') + ' Z' }, {
+      group.appendChild(svgNode('path', { d: smoothLoop(outward.concat(inward)) }, {
         fill: full ? colors[arm] : colors[1 + (arm % (colors.length - 1))],
       }));
     }
@@ -5250,16 +5332,46 @@ window.MusicHub = window.MusicHub || {};
     whalesong: ['song', 'whale-blue'],
   };
 
-  /** A small round dot as a gradient layer (percent sizes need an ellipse). */
+  /**
+   * A small round dot as a gradient layer (percent sizes need an ellipse),
+   * `size` across about as far as its colour reaches. Its edge is a single
+   * pixel of fade, so it stays sharp however big it's drawn.
+   */
   function dot(color, size, x, y) {
-    return 'radial-gradient(ellipse ' + pct(size) + ' ' + pct(size) + ' at ' + pct(x) + ' ' + pct(y) + ', '
-      + color + ' 0 55%, transparent 80%)';
+    var radius = pct(size * 0.68);
+    return 'radial-gradient(ellipse ' + radius + ' ' + radius + ' at ' + pct(x) + ' ' + pct(y) + ', '
+      + color + ' calc(100% - 1px), transparent 100%)';
+  }
+
+  /**
+   * Glitter as finish layers: `count` sharp flakes of `color`, every
+   * fourth catching the light brighter, and now and then a four-pointed
+   * glint - a bright core with two fine rays across it.
+   */
+  function glitterLayers(color, random, count) {
+    var layers = [];
+    var bright = lighter(color, 55);
+    for (var g = 0; g < count; g++) {
+      var x = between(random, 5, 95);
+      var y = between(random, 5, 95);
+      if (g % 10 === 0) {
+        var ray = between(random, 1.6, 2.6);
+        var at = ' at ' + pct(x) + ' ' + pct(y) + ', ';
+        layers.push(dot('var(--color-text)', 0.9, x, y));
+        layers.push('radial-gradient(ellipse ' + pct(ray) + ' 0.35%' + at + seeThrough(bright, 90) + ', transparent)');
+        layers.push('radial-gradient(ellipse 0.35% ' + pct(ray) + at + seeThrough(bright, 90) + ', transparent)');
+        continue;
+      }
+      layers.push(dot(g % 4 === 0 ? bright : color, between(random, 0.8, 1.8), x, y));
+    }
+    return layers;
   }
 
   /**
    * How to draw a record: `art` (an SVG) or `background` layers for the
    * colour itself, how much to soften it, and `finish` layers on top -
-   * glitter, brushed metal, light through a see-through record.
+   * glitter, pearl, light through a see-through record (metal's shine is
+   * .vinyl--metallic::after in style.css).
    */
   function drawingFor(spec, imageUrl, random, animate) {
     var colors = spec.colors.map(function (name) {
@@ -5596,16 +5708,7 @@ window.MusicHub = window.MusicHub || {};
     // A liquid-filled record's glitter floats in its liquid instead.
     if (spec.glitter && spec.pattern !== 'liquid') {
       var sparkle = spec.glitterColor ? lighter(token(spec.glitterColor), 25) : 'var(--color-text)';
-      for (var g = 0; g < 60; g++) {
-        drawing.finish.push(dot(sparkle, between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
-      }
-    }
-
-    // Brushed metal: bands of light and shadow that shimmer as it spins.
-    if (spec.metallic) {
-      drawing.finish.push('repeating-conic-gradient(from ' + angle + 'deg, '
-        + seeThrough('var(--color-text)', 34) + ' 0deg 3deg, transparent 9deg 20deg, '
-        + seeThrough('var(--color-black)', 30) + ' 26deg 29deg, transparent 35deg 45deg)');
+      drawing.finish = drawing.finish.concat(glitterLayers(sparkle, random, 64));
     }
 
     // Mother-of-pearl: pastel lustre, pink, mint, blue and lilac, drifting
@@ -5718,7 +5821,7 @@ window.MusicHub = window.MusicHub || {};
     var random = randomFrom((options && options.seed) || spec.colors.join());
     var drawing = drawingFor(spec, imageUrl, random, false);
 
-    var node = div('vinyl-backdrop');
+    var node = div('vinyl-backdrop' + (spec.metallic && !spec.exclusive ? ' vinyl-backdrop--metallic' : ''));
     var pattern = div('vinyl-backdrop__pattern');
     pattern.style.background = drawing.art ? 'none' : drawing.background;
     if (drawing.art) {
@@ -6051,9 +6154,7 @@ window.MusicHub = window.MusicHub || {};
       case 'galaxy':
         drawing.art = swirlArt([clear, c], random, angle);
         // Its stars, as the catalog's galaxies have them.
-        for (var g = 0; g < 60; g++) {
-          drawing.finish.push(dot('var(--color-text)', between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
-        }
+        drawing.finish = glitterLayers('var(--color-text)', random, 64);
         break;
       case 'splatter': {
         var layers = [];
@@ -6117,16 +6218,12 @@ window.MusicHub = window.MusicHub || {};
     switch (type) {
       case 'glitter': {
         var sparkle = knownColor(value) ? lighter(token(value), 25) : 'var(--color-text)';
-        for (var g = 0; g < 60; g++) {
-          effect.finish.push(dot(sparkle, between(random, 0.7, 1.6), between(random, 5, 95), between(random, 5, 95)));
-        }
+        effect.finish = glitterLayers(sparkle, random, 64);
         break;
       }
       case 'sheen':
         if (value === 'metallic') {
-          effect.finish.push('repeating-conic-gradient(from ' + angle + 'deg, '
-            + seeThrough('var(--color-text)', 34) + ' 0deg 3deg, transparent 9deg 20deg, '
-            + seeThrough('var(--color-black)', 30) + ' 26deg 29deg, transparent 35deg 45deg)');
+          // Its shine and grain are .vinyl--metallic::after (style.css).
           effect.looks.classes.push('vinyl--metallic');
         } else if (value === 'pearl') {
           effect.finish.push('repeating-conic-gradient(from ' + (angle + 15) + 'deg, transparent 0deg, '
@@ -6483,11 +6580,12 @@ window.MusicHub = window.MusicHub || {};
 
   /** A custom record's look behind a card's text, like backdrop(): never animated. */
   function backdropCustom(recipe, options) {
-    var node = div('vinyl-backdrop');
+    var layers = customLayers(recipe || {}, options, false);
+    var node = div('vinyl-backdrop' + (layers.looks.classes.indexOf('vinyl--metallic') !== -1 ? ' vinyl-backdrop--metallic' : ''));
     var pattern = div('vinyl-backdrop__pattern vinyl-backdrop__pattern--custom');
     // A square covering the box, so the shards keep their shape.
     var stage = div('vinyl-backdrop__stage');
-    customLayers(recipe || {}, options, false).nodes.forEach(function (layer) {
+    layers.nodes.forEach(function (layer) {
       stage.appendChild(layer);
     });
     pattern.appendChild(stage);

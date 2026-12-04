@@ -5101,7 +5101,7 @@ textarea.text-input {
   height: 100%;
 }
 
-/* Glitter, brushed metal and see-through light, over the colour. */
+/* Glitter, pearl and see-through light, over the colour. */
 .vinyl__finish {
   position: absolute;
   inset: 0;
@@ -5176,6 +5176,60 @@ textarea.text-input {
 /* Pearl has a satin lustre: more light than plain vinyl, softer than metal. */
 .vinyl--pearl .vinyl__sheen {
   opacity: 0.85;
+}
+
+/* Metal (vinyl.js: a metallic record, or the Pressing's metallic effect):
+   circular brushing throws the light back in a bow tie - a bright streak
+   through the middle towards the light and opposite it, shadow across -
+   that stays still while the record turns under it - and the brushing's
+   fine grain, rings that look the same at every turn. Overlaid, so it
+   lights and darkens the record's own colours; kept off the label. */
+.vinyl--metallic:not(.vinyl--exclusive)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle,
+      color-mix(in srgb, var(--color-text) 22%, transparent) 0 0.3%,
+      transparent 0.7% 1.3%,
+      color-mix(in srgb, var(--color-black) 22%, transparent) 1.7%,
+      transparent 2.1% 2.6%),
+    conic-gradient(from 312deg,
+      color-mix(in srgb, var(--color-text) 95%, transparent) 0deg,
+      color-mix(in srgb, var(--color-text) 40%, transparent) 9deg,
+      transparent 28deg,
+      color-mix(in srgb, var(--color-black) 55%, transparent) 64deg 104deg,
+      transparent 140deg,
+      color-mix(in srgb, var(--color-text) 35%, transparent) 168deg,
+      color-mix(in srgb, var(--color-text) 80%, transparent) 180deg,
+      color-mix(in srgb, var(--color-text) 35%, transparent) 192deg,
+      transparent 218deg,
+      color-mix(in srgb, var(--color-black) 55%, transparent) 250deg 292deg,
+      transparent 330deg,
+      color-mix(in srgb, var(--color-text) 40%, transparent) 351deg,
+      color-mix(in srgb, var(--color-text) 95%, transparent) 360deg),
+    radial-gradient(circle closest-side,
+      transparent 0 60%,
+      color-mix(in srgb, var(--color-black) 30%, transparent) 100%);
+  mix-blend-mode: overlay;
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 33.5%, var(--color-black) 34%);
+  pointer-events: none;
+}
+
+/* A metal record's card backdrop: a sheet of it, light glancing across. */
+.vinyl-backdrop--metallic .vinyl-backdrop__pattern::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--color-black) 40%, transparent) 0%,
+    color-mix(in srgb, var(--color-text) 75%, transparent) 30%,
+    color-mix(in srgb, var(--color-black) 30%, transparent) 52%,
+    color-mix(in srgb, var(--color-text) 55%, transparent) 76%,
+    color-mix(in srgb, var(--color-black) 40%, transparent) 100%);
+  mix-blend-mode: overlay;
 }
 
 /* A liquid-filled record's filling (vinyl.js liquidOverlay): over the
