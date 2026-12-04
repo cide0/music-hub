@@ -113,6 +113,10 @@ window.MusicHub = window.MusicHub || {};
   // the recipe): a finger on the mold then still scrolls the page rather
   // than turning it.
   var autoSelected = false;
+  // The layers hidden on the mold for now (their eye shut in the recipe):
+  // the draft's own entries, in memory only - never saved, and pressed
+  // like any other.
+  var hiddenLayers = [];
   // The panel's tab ('shelf' | 'pressings') and the shelf's - for this visit only.
   var panel = 'shelf';
   var category = 'base';
@@ -480,9 +484,64 @@ window.MusicHub = window.MusicHub || {};
   /* -------------------------------------------------------------- mold */
 
   /** The record in the mold, drawn afresh from the draft. */
+  function isHidden(entry) {
+    return hiddenLayers.indexOf(entry) !== -1;
+  }
+
+  /**
+   * The record on the mold: the draft without its hidden layers - each
+   * layer that's drawn still tagged with its place in the whole draft
+   * (`data-layer`), so selecting and turning find it as before.
+   */
+  function moldRecord(recipe) {
+    hiddenLayers = hiddenLayers.filter(function (entry) {
+      return !!locate(entry);
+    });
+    if (!hiddenLayers.length) {
+      return vinyl.renderCustom(recipe);
+    }
+    var shown = Object.assign({}, recipe);
+    var keys = {};
+    var count = { patterns: 0, shards: 0, effects: 0 };
+    var visible = layerList(recipe).filter(function (layer) {
+      return !isHidden(layer.entry);
+    });
+    visible.forEach(function (layer) {
+      keys[layer.slot + ':' + count[layer.slot]] = layer.slot + ':' + recipe[layer.slot].indexOf(layer.entry);
+      count[layer.slot] += 1;
+    });
+    setLayers(shown, visible);
+    var record = vinyl.renderCustom(shown);
+    Array.prototype.forEach.call(record.querySelectorAll('[data-layer]'), function (node) {
+      node.dataset.layer = keys[node.dataset.layer];
+    });
+    return record;
+  }
+
+  /** Hides the layer at `slot` / `index` on the mold, or shows it again. */
+  function toggleHidden(slot, index) {
+    var entry = entryAt(slot, index);
+    if (!entry || slot === 'base') {
+      return;
+    }
+    var hide = !isHidden(entry);
+    if (hide) {
+      hiddenLayers.push(entry);
+    } else {
+      hiddenLayers.splice(hiddenLayers.indexOf(entry), 1);
+    }
+    sound(hide ? 'unclack' : 'clack');
+    renderMold();
+    var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + index + '"]');
+    if (row) {
+      paintHidden(row, entry);
+    }
+    status(parts.item(entry.part).name + (hide ? ' hidden on the mold' : ' shown again'));
+  }
+
   function renderMold() {
     var recipe = draft.recipe;
-    var record = vinyl.renderCustom(recipe);
+    var record = moldRecord(recipe);
     // Standing still - only what a part's own drawing animates (lava, smoke) moves.
     vinyl.setPlaying(record, !reducedMotion());
     els.moldRecord.replaceChildren(record);
@@ -781,6 +840,32 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
+  /**
+   * What's selected once the layer at `at` in `list` (bottom first; -1 the
+   * base) comes off: the nearest one under it that can come off too, else
+   * the base (not Standard Black), else the nearest over it - an entry,
+   * 'base' or null. So taking them off one after another empties the mold.
+   */
+  function nextAfter(list, at) {
+    function free(layer) {
+      return !isLocked(layer.slot, layer.entry);
+    }
+    for (var down = at - 1; down >= 0; down -= 1) {
+      if (free(list[down])) {
+        return list[down].entry;
+      }
+    }
+    if (at !== -1 && draft.recipe.base !== STANDARD && !isLocked('base')) {
+      return 'base';
+    }
+    for (var up = at + 1; up < list.length; up += 1) {
+      if (free(list[up])) {
+        return list[up].entry;
+      }
+    }
+    return null;
+  }
+
   /** Sends the part at `slot` / `index` back to the shelf (a base: Standard Black again). */
   function removeAt(slot, index) {
     var entry = entryAt(slot, index);
@@ -788,20 +873,20 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     var name = parts.item(entry.part).name;
+    var before = layerList(draft.recipe);
+    var next = nextAfter(before, slot === 'base' ? -1 : before.findIndex(function (layer) {
+      return layer.entry === entry;
+    }));
     if (slot === 'base') {
       draft.recipe.base = STANDARD;
-      if (selected && selected.slot === 'base') {
-        selected = null;
-      }
     } else {
-      var keep = selected && selected.slot !== 'base' ? selectedEntry() : null;
-      setLayers(draft.recipe, layerList(draft.recipe).filter(function (layer) {
+      setLayers(draft.recipe, before.filter(function (layer) {
         return layer.entry !== entry;
       }));
-      if (selected && selected.slot !== 'base') {
-        selected = keep && keep !== entry ? locate(keep) : null;
-      }
     }
+    // The next one down is picked, ready to go the same way.
+    selected = next === 'base' ? { slot: 'base', index: 0 } : next ? locate(next) : null;
+    autoSelected = false;
     saveDraft();
     sound('unclack');
     renderAll();
@@ -869,8 +954,8 @@ window.MusicHub = window.MusicHub || {};
 
   function onCardDown(event) {
     var row = event.target.closest('.recipe-row--movable');
-    // The ×, lock and ⟲ / ⟳ stay buttons; the rest of the card drags.
-    if (!row || event.target.closest('.recipe-row__action, .recipe-row__lock') || trading || sorting
+    // The ×, lock, eye and ⟲ / ⟳ stay buttons; the rest of the card drags.
+    if (!row || event.target.closest('.recipe-row__action, .recipe-row__lock, .recipe-row__layer') || trading || sorting
       || (event.pointerType === 'mouse' && event.button !== 0)) {
       return;
     }
@@ -1563,6 +1648,18 @@ window.MusicHub = window.MusicHub || {};
       + (isLocked(slot, entry) ? ' · Pressed' : editing ? ' · New' : '');
   }
 
+  /** A row's eye shut (its layer hidden on the mold) or open, and the card dimmed with it. */
+  function paintHidden(row, entry) {
+    var hidden = isHidden(entry);
+    var name = parts.item(entry.part).name;
+    var badge = row.querySelector('.recipe-row__layer');
+    row.classList.toggle('recipe-row--hidden', hidden);
+    // A toggle: its name stays, pressed while hidden; the tooltip says what a click does.
+    badge.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    badge.setAttribute('aria-label', 'Layer ' + badge.textContent + ', hide ' + name + ' on the mold');
+    badge.title = (hidden ? 'Show ' : 'Hide ') + name + ' on the mold';
+  }
+
   /**
    * One row of the recipe: its layer (1 the top one, none on the base),
    * preview, name, and what can be done with it.
@@ -1575,9 +1672,25 @@ window.MusicHub = window.MusicHub || {};
     row.dataset.slot = slot;
     row.dataset.index = String(index);
     // The base's corner stays empty (its badge kept, unseen, so a phone's
-    // rows still line up).
-    var badge = el('span', 'recipe-row__layer', slot === 'base' ? '' : String(layer));
-    badge.setAttribute('aria-hidden', 'true');
+    // rows still line up). A layer's number turns into an eye under the
+    // pointer: a click hides the layer on the mold for now, or shows it.
+    var badge;
+    if (slot === 'base') {
+      badge = el('span', 'recipe-row__layer');
+      badge.setAttribute('aria-hidden', 'true');
+    } else {
+      badge = el('button', 'recipe-row__layer');
+      badge.type = 'button';
+      badge.setAttribute('data-hide', '');
+      badge.appendChild(el('span', 'recipe-row__number', String(layer)));
+      badge.insertAdjacentHTML('beforeend', '<svg class="recipe-row__eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + '<g class="recipe-row__eye-open"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />'
+        + '<circle cx="12" cy="12" r="3" /></g>'
+        + '<g class="recipe-row__eye-shut"><path d="M2 10s3.6 6 10 6 10-6 10-6" />'
+        + '<line x1="5" y1="13.5" x2="3.5" y2="16" /><line x1="12" y1="16" x2="12" y2="19" />'
+        + '<line x1="19" y1="13.5" x2="20.5" y2="16" /></g></svg>');
+    }
     row.appendChild(badge);
     var isSelected = !!(selected && selected.slot === slot && selected.index === index);
     row.classList.toggle('recipe-row--selected', isSelected);
@@ -1594,6 +1707,9 @@ window.MusicHub = window.MusicHub || {};
     pick.appendChild(text);
     pick.setAttribute('aria-label', item.name + ', ' + rowMeta(slot, entry).replace(/ ·/g, ','));
     row.appendChild(pick);
+    if (slot !== 'base') {
+      paintHidden(row, entry);
+    }
 
     // Turn and move (on phones only shown in the selected row, on a line of
     // their own), then the ×.
@@ -1704,6 +1820,10 @@ window.MusicHub = window.MusicHub || {};
     }
     if (button.hasAttribute('data-remove')) {
       removeAt(slot, index);
+      return;
+    }
+    if (button.hasAttribute('data-hide')) {
+      toggleHidden(slot, index);
       return;
     }
     if (button.hasAttribute('data-remix')) {

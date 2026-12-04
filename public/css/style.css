@@ -8393,6 +8393,112 @@ button.turntable__power:focus-visible {
   visibility: hidden;
 }
 
+/* A layer's number is also its eye (pressing.js's toggleHidden): under the
+   pointer the number spins away and the eye opens in its place; a click
+   hides the layer on the mold for now - the eye blinks shut and stays shut
+   - and another opens it again. */
+button.recipe-row__layer {
+  position: relative;
+  display: inline-grid;
+  border: none;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* A bigger target than the little pill shows. */
+button.recipe-row__layer::before {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+}
+
+.recipe-row__number,
+.recipe-row__eye {
+  grid-area: 1 / 1;
+  place-self: center;
+  transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.recipe-row__eye {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  opacity: 0;
+  transform: scale(0.3) rotate(-90deg);
+}
+
+.recipe-row__eye-open,
+.recipe-row__eye-shut {
+  transform-origin: 12px 12px;
+  transition: opacity 0.15s ease, transform 0.2s ease;
+}
+
+/* The lid comes down: the open eye squeezes flat, the shut one shows. */
+.recipe-row__eye-shut {
+  opacity: 0;
+  transform: scaleY(0.2);
+}
+
+.recipe-row--hidden .recipe-row__eye-open {
+  opacity: 0;
+  transform: scaleY(0.1);
+}
+
+.recipe-row--hidden .recipe-row__eye-shut {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.1s;
+}
+
+.recipe-row__layer:focus-visible .recipe-row__number,
+.recipe-row--hidden .recipe-row__number {
+  opacity: 0;
+  transform: scale(0.3) rotate(90deg);
+}
+
+.recipe-row__layer:focus-visible .recipe-row__eye,
+.recipe-row--hidden .recipe-row__eye {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: hover) {
+  .recipe-row__layer:hover .recipe-row__number {
+    opacity: 0;
+    transform: scale(0.3) rotate(90deg);
+  }
+
+  .recipe-row__layer:hover .recipe-row__eye {
+    opacity: 1;
+    transform: none;
+  }
+
+  button.recipe-row__layer:hover {
+    background-color: var(--color-primary-hover);
+  }
+}
+
+/* Hidden: the pill goes quiet, the card fades back (its buttons still work). */
+.recipe-row--hidden .recipe-row__layer {
+  background-color: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1.5px var(--color-purple-300);
+  color: var(--color-text);
+}
+
+.recipe-row--hidden .recipe-row__select {
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-row__number,
+  .recipe-row__eye,
+  .recipe-row__eye-open,
+  .recipe-row__eye-shut {
+    transition: none;
+  }
+}
+
 /* A card that can change places with the others (pressing.js): the hand
    over it, and the whole card drags - a click still selects it. */
 .recipe-row--movable,
