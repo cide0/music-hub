@@ -8234,6 +8234,17 @@ button.turntable__power:focus-visible {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background-color: var(--color-surface);
+  transition: scale 0.15s ease;
+}
+
+/* A little bigger under the mouse - not while the layers are being sorted
+   (the drag measures the cards). */
+@media (hover: hover) {
+  :root:not(.is-sorting-layers) .recipe-row:hover {
+    position: relative;
+    z-index: 1;
+    scale: 1.03;
+  }
 }
 
 .recipe-row--selected {
@@ -8419,8 +8430,8 @@ button.turntable__power:focus-visible {
     flex-direction: row;
     gap: 0.5rem;
     min-height: 9.5rem;
-    padding: 0.25rem;
-    margin: -0.25rem;
+    padding: 0.5rem;
+    margin: -0.5rem;
     overflow-x: auto;
     scrollbar-width: thin;
     container-type: size;
@@ -8706,8 +8717,8 @@ button.turntable__power:focus-visible {
   }
 
   #panel-pressings {
-    padding: 0.25rem;
-    margin: -0.25rem;
+    padding: 0.5rem;
+    margin: -0.5rem;
     overflow-y: auto;
     scrollbar-width: thin;
   }
@@ -8720,11 +8731,11 @@ button.turntable__power:focus-visible {
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-  padding: 0.5rem 0.5rem 0.75rem;
+  padding: 0.625rem 0.5rem;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background-color: var(--color-surface-raised);
+  background-color: color-mix(in srgb, var(--color-surface-raised) 70%, transparent);
   color: var(--color-text);
   font: inherit;
   text-align: center;
@@ -8733,27 +8744,17 @@ button.turntable__power:focus-visible {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  transition: border-color 0.15s ease, transform 0.15s ease, opacity 0.2s ease;
+  transition: border-color 0.15s ease, transform 0.15s ease, scale 0.15s ease, opacity 0.2s ease;
 }
 
-/* The thin bar along the bottom: accent purple for a part, gold for a shard. */
-.part-tile::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background-color: var(--color-accent);
-}
-
-.part-tile--shard::after {
-  background-color: var(--item-shard-gold);
-}
-
+/* A little bigger under the mouse (not while a part is being dragged). */
 @media (hover: hover) {
   .part-tile:hover {
     border-color: var(--color-accent);
+  }
+
+  :root:not(.is-dragging-part) .part-tile:hover {
+    scale: 1.05;
   }
 
   .part-tile--shard:hover {
@@ -9277,7 +9278,14 @@ button.turntable__power:focus-visible {
   border-radius: var(--radius-card);
   background-color: var(--color-surface-raised);
   cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, scale 0.15s ease;
+}
+
+/* A little bigger under the mouse. */
+@media (hover: hover) {
+  .pressing-card:hover {
+    scale: 1.02;
+  }
 }
 
 .pressing-card--playing {

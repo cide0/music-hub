@@ -2287,7 +2287,6 @@ window.MusicHub = window.MusicHub || {};
       text = '×' + left + ' spare';
       spoken = plural(left, 'spare copy', 'spare copies');
     } else if (item.standard) {
-      text = '∞';
       spoken = 'always there';
     } else if (use[item.id]) {
       text = '×' + left + ' left';
