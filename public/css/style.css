@@ -8032,11 +8032,14 @@ button.turntable__power:focus-visible {
   inset: 0;
 }
 
-/* Nothing placed yet: Standard Black with a dashed outline and the hint. */
+/* Nothing placed yet: Standard Black with a dashed outline and the hint.
+   The outline sits on the record's rim, right where a selected part's
+   outline is drawn (pressing.js's RIM, 49.6 of 100, its 2px stroke
+   centred on it) - so the two coincide instead of doubling up. */
 .mold__record::after {
   content: '';
   position: absolute;
-  inset: -2.2%;
+  inset: calc(0.4% - 1px);
   border: 2px dashed transparent;
   border-radius: 50%;
   pointer-events: none;
