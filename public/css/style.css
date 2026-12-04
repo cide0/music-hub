@@ -8109,17 +8109,6 @@ button.turntable__power:focus-visible {
   filter: drop-shadow(0 0 3px var(--color-accent));
 }
 
-.mold__handle-line {
-  stroke: var(--color-text);
-  stroke-width: 2;
-}
-
-.mold__handle {
-  fill: var(--color-accent);
-  stroke: var(--color-text);
-  stroke-width: 2;
-}
-
 /* A part seating, and a drop refused. */
 .mold.is-seating .mold__record {
   animation: mold-seat 0.28s ease-out;
@@ -8376,11 +8365,33 @@ button.turntable__power:focus-visible {
  * mold and the shelf.
  */
 @media (min-width: 901px) {
+  /* The recipe takes the rest of the screen's height, down to the page's
+     end (the layout at least as tall as the screen under the navbar and
+     its 1px border, less the page's padding). */
+  .pressing__layout {
+    grid-template-rows: auto 1fr;
+    min-height: calc(100svh - var(--navbar-height) - 1px - 3rem);
+  }
+
   .recipe {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
     padding: 0.75rem 1rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     background-color: var(--color-surface);
+  }
+
+  .recipe__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .recipe__empty {
+    margin: auto;
   }
 
   /* The heading stays for screen readers only. */
@@ -8393,13 +8404,22 @@ button.turntable__power:focus-visible {
     white-space: nowrap;
   }
 
+  /* The cards as tall as the box; their previews grow with it (cqh: the
+     list's height). */
   .recipe__list {
+    flex: 1;
     flex-direction: row;
     gap: 0.5rem;
+    min-height: 9.5rem;
     padding: 0.25rem;
     margin: -0.25rem;
     overflow-x: auto;
     scrollbar-width: thin;
+    container-type: size;
+  }
+
+  .recipe__list:empty {
+    display: none;
   }
 
   /* The cards centred - by their outer margins, so a row too wide for the
@@ -8422,7 +8442,9 @@ button.turntable__power:focus-visible {
       'select select select'
       'tools tools tools';
     grid-template-columns: minmax(1.5rem, 1fr) auto minmax(1.5rem, 1fr);
-    grid-template-rows: auto auto 1fr;
+    /* The bottom row kept even without ⟲ / ⟳ (the base), so every card's
+       preview and name line up. */
+    grid-template-rows: auto 1fr minmax(32px, auto);
     gap: 0;
     min-width: 140px;
     padding: 0.375rem;
@@ -8457,6 +8479,8 @@ button.turntable__power:focus-visible {
   .recipe-row__select {
     grid-area: 1 / 1 / 3 / 4;
     flex-direction: column;
+    align-self: stretch;
+    justify-content: center;
     gap: 0.375rem;
     min-height: 0;
     padding: 0.125rem 0.25rem 0.25rem;
@@ -8464,8 +8488,8 @@ button.turntable__power:focus-visible {
   }
 
   .recipe-row__preview {
-    width: 52px;
-    height: 52px;
+    width: clamp(52px, 100cqh - 7rem, 128px);
+    height: clamp(52px, 100cqh - 7rem, 128px);
   }
 
   .recipe-row__text {
@@ -8479,7 +8503,6 @@ button.turntable__power:focus-visible {
 
   .recipe-row__tools {
     grid-area: tools;
-    align-self: end;
     justify-content: center;
   }
 

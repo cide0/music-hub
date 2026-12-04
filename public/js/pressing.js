@@ -529,8 +529,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * The selected part outlined on the mold: a shard's own outline, the
-   * whole record's edge for anything else - and, for a part that turns, a
-   * handle on the rim pointing its way.
+   * whole record's edge for anything else (turning with the part).
    */
   function renderSelection() {
     var overlay = els.overlay;
@@ -554,10 +553,6 @@ window.MusicHub = window.MusicHub || {};
       }));
     } else {
       group.appendChild(svg('circle', { class: 'mold__outline', cx: 50, cy: 50, r: 49.6, 'vector-effect': 'non-scaling-stroke' }));
-    }
-    if (turns) {
-      group.appendChild(svg('line', { class: 'mold__handle-line', x1: 50, y1: 15, x2: 50, y2: 4, 'vector-effect': 'non-scaling-stroke' }));
-      group.appendChild(svg('circle', { class: 'mold__handle', cx: 50, cy: 4, r: 2.6, 'vector-effect': 'non-scaling-stroke' }));
     }
     overlay.appendChild(group);
   }

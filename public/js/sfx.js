@@ -273,11 +273,17 @@ window.MusicHub = window.MusicHub || {};
         });
       });
     },
-    /** Turning a part: a tiny tick, at every 15° passed. */
+    /**
+     * Turning a part, at every 15° passed: a dial's detent - a short dry
+     * click with a soft knock under it, a touch different every time so a
+     * run of them doesn't sound mechanical.
+     */
     tick: function () {
       run('tick', function (ctx, at) {
-        tone(ctx, at, 2600, 2100, 0.045, 0.025, 'triangle');
-        noise(ctx, at, 0.006, 'highpass', 4000, 0.7, 0.05, 0.001);
+        var vary = 0.92 + Math.random() * 0.16;
+        noise(ctx, at, 0.01, 'bandpass', 3400 * vary, 1.2, 0.08, 0.0008);
+        noise(ctx, at, 0.018, 'lowpass', 1100 * vary, 0.7, 0.045, 0.001);
+        tone(ctx, at, 190 * vary, 150 * vary, 0.03, 0.028, 'sine');
       });
     },
     /** Remix: a quick shuffling rattle, like dice in a cup. */
