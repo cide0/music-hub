@@ -34,7 +34,7 @@ window.MusicHub = window.MusicHub || {};
   var trackSlide = null;
   var trackSlideBy = 0;
   // How fast it slides, and how long it holds at either end.
-  var TRACK_SLIDE_PX_PER_S = 40;
+  var TRACK_SLIDE_PX_PER_S = 25;
   var TRACK_SLIDE_HOLD_MS = 1600;
   // What's on the turntable: { vinyl, record, started, tracks, fraction,
   // elsewhere, offAlbum, at, expect, playing, listenedMs, powerPending,
