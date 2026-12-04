@@ -148,7 +148,7 @@ window.MusicHub = window.MusicHub || {};
 
   /*
    * The Pressing page's own sounds (pressing.js): the mold's - a part
-   * seating, a drop refused, the tick of turning, Remix's rattle - the
+   * seating, a drop refused, the tick of turning, Remix's swirl - the
    * trade-up's steps and the record press's. Each gets its context from
    * the wallet, so Sound effects off plays nothing; each that fails is
    * only logged.
@@ -286,15 +286,20 @@ window.MusicHub = window.MusicHub || {};
         tone(ctx, at, 190 * vary, 150 * vary, 0.03, 0.028, 'sine');
       });
     },
-    /** Remix: a quick shuffling rattle, like dice in a cup. */
-    rattle: function () {
-      run('rattle', function (ctx, at) {
-        for (var i = 0; i < 11; i += 1) {
-          var when = at + i * 0.03 + Math.random() * 0.022;
-          var pitch = 900 + Math.random() * 900;
-          noise(ctx, when, 0.018 + Math.random() * 0.015, 'bandpass', 2200 + Math.random() * 2600, 3, 0.07 + Math.random() * 0.07, 0.001);
-          tone(ctx, when, pitch, pitch * 0.8, 0.035, 0.03, 'triangle');
-        }
+    /**
+     * Remix: a soft swirl - an airy whoosh rising under a quick run of
+     * four music-box notes up the pentatonic scale, starting on a random
+     * one so no two remixes sound quite alike.
+     */
+    swirl: function () {
+      run('swirl', function (ctx, at) {
+        noise(ctx, at, 0.34, 'bandpass', 500, 1.2, 0.045, 0.12, 2800);
+        var scale = [523, 587, 659, 784, 880, 1047, 1175, 1319];
+        var first = Math.floor(Math.random() * 4);
+        // Three steps up, then a skip to land a little higher.
+        [0, 1, 2, 4].forEach(function (step, i) {
+          musicBox(ctx, at + 0.04 + i * 0.05, scale[first + step], 0.038 - i * 0.004, 0.5);
+        });
       });
     },
     /**

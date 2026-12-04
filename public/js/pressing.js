@@ -1037,7 +1037,7 @@ window.MusicHub = window.MusicHub || {};
       });
     });
     saveDraft();
-    sound('rattle');
+    sound('swirl');
     renderMold();
     renderRecipe();
     status('Remixed');
@@ -1054,7 +1054,7 @@ window.MusicHub = window.MusicHub || {};
     }
     entry.seed = newSeed();
     saveDraft();
-    sound('rattle');
+    sound('swirl');
     renderMold();
     updateRow(slot, index);
     status(parts.item(entry.part).name + ' remixed');
