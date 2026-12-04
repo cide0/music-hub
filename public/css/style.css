@@ -9381,9 +9381,9 @@ button.recipe-row__layer::before {
 .trade__result {
   position: absolute;
   z-index: 4;
-  width: 124px;
-  height: 124px;
-  border-radius: 22px;
+  width: 168px;
+  height: 168px;
+  border-radius: 26px;
   background-color: var(--color-surface-raised);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--item-glow) 55%, transparent),
@@ -9400,7 +9400,7 @@ button.recipe-row__layer::before {
 
 .trade__result-preview {
   position: absolute;
-  inset: 8px;
+  inset: 10px;
 }
 
 .trade__result-name {
@@ -9425,9 +9425,9 @@ button.recipe-row__layer::before {
 }
 
 .trade__result .item-flight__sparkle:nth-child(2) { top: -6px; left: 14px; }
-.trade__result .item-flight__sparkle:nth-child(3) { top: 24px; right: -6px; }
-.trade__result .item-flight__sparkle:nth-child(4) { bottom: -5px; left: 60px; }
-.trade__result .item-flight__sparkle:nth-child(5) { bottom: 32px; left: -6px; }
+.trade__result .item-flight__sparkle:nth-child(3) { top: 34px; right: -6px; }
+.trade__result .item-flight__sparkle:nth-child(4) { bottom: -5px; left: 82px; }
+.trade__result .item-flight__sparkle:nth-child(5) { bottom: 44px; left: -6px; }
 
 /* The card flying from the trade-up onto its tile. */
 .trade__flyer {
