@@ -3632,12 +3632,13 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * The new item's card flying from where it burst (`from`, a rect) to the
-   * Parts shelf tab's name, shrinking away into it; the tab hops.
+   * Parts shelf tab's name, shrinking away into it - gone with the landing
+   * pop every flying item makes (the tab itself stays put).
    */
   function flyToShelfTab(id, from) {
     var tab = els.tabShelf;
     if (!from || reducedMotion() || !document.body.animate) {
-      pop(tab, 'panel-tabs__tab--pop');
+      sound('land');
       return Promise.resolve();
     }
     var flyer = resultCard(id);
@@ -3656,7 +3657,7 @@ window.MusicHub = window.MusicHub || {};
         { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(' + scale.toFixed(3) + ')', opacity: 0.6 },
       ], { duration: 620, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }).onfinish = function () {
         flyer.remove();
-        pop(tab, 'panel-tabs__tab--pop');
+        sound('land');
         resolve();
       };
     });
