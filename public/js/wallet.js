@@ -91,8 +91,7 @@ window.MusicHub = window.MusicHub || {};
    * The Pressing page's items (vinyl-parts.js grant()): how many of each
    * part and shard are on the shelf, the copies received since the page was
    * last left (its New labels), every item id ever received (the collected
-   * count - never shrinks), how many arrived since the page was last opened
-   * (the navbar's badge), the listening towards the next item on the
+   * count - never shrinks), the listening towards the next item on the
    * Collection's record player, whether the one-off backfill for albums
    * rated before items existed has run - and the half-built record and
    * the pressed ones not on an album yet.
@@ -105,7 +104,6 @@ window.MusicHub = window.MusicHub || {};
       received: Array.isArray(pressing.received) ? pressing.received.filter(function (id, index, all) {
         return typeof id === 'string' && all.indexOf(id) === index;
       }) : [],
-      unseen: Math.max(0, Math.floor(Number(pressing.unseen) || 0)),
       listenMs: Math.max(0, Math.floor(Number(pressing.listenMs) || 0)),
       backfilled: pressing.backfilled === true,
       draft: pressing.draft && typeof pressing.draft === 'object' && !Array.isArray(pressing.draft) ? pressing.draft : null,

@@ -7831,42 +7831,6 @@ button.turntable__power:focus-visible {
 
 /* ------------------------------------------------------ Pressing items */
 
-/* The badge of new Pressing items: on the Pressing tab, and on the
-   hamburger button on phones, where that tab is folded away. Drawn before
-   the first paint by the navbar's inline script, then by vinyl-parts.js. */
-.item-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3125rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--item-badge-bg);
-  color: var(--color-text);
-  font-size: 0.6875rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.item-badge[hidden] {
-  display: none;
-}
-
-.navbar__toggle {
-  position: relative;
-}
-
-.navbar__toggle-badge {
-  position: absolute;
-  top: -0.3125rem;
-  right: -0.3125rem;
-  box-shadow: 0 0 0 2px var(--color-surface);
-  pointer-events: none;
-}
-
 /* The card an item flies to the navbar in: its mini preview with a soft
    purple glow - gold, with sparkles, for a shard. Moved by vinyl-parts.js
    (transform), over the page or in an open modal's layer. */
@@ -7971,6 +7935,21 @@ button.turntable__power:focus-visible {
 
 .item-target--lifted.navbar__toggle {
   display: inline-flex;
+}
+
+/* Lit while an item flies to it (vinyl-parts.js): the Pressing tab - the
+   hamburger button on phones - looks selected for a moment, fading in
+   and out, so it's clear where the item goes. The gold navbar has its
+   own selected look (below, with .navbar__tab--active). */
+.item-target--fade {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+
+.navbar__tab.item-target--lit,
+.navbar__toggle.item-target--lit {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-text);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -10140,7 +10119,7 @@ button.turntable__power:focus-visible {
   color: transparent;
 }
 
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .item-target--lit, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
   animation: name-gold-shine 2.6s ease-in-out infinite;
 }
 
@@ -10167,7 +10146,7 @@ button.turntable__power:focus-visible {
    turning from the moment the pointer is on it. No glow behind it. */
 /* The Daily Spin's wheel, while a spin is waiting, too - and the refresh
    until the followed artists are first fetched. */
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty) {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty) {
   border-color: transparent;
   background:
     linear-gradient(var(--navbar-gold-fill), var(--navbar-gold-fill)) padding-box,
@@ -10185,7 +10164,7 @@ button.turntable__power:focus-visible {
   animation: name-border-turn 2.4s linear infinite;
 }
 
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .navbar__settings--active, .navbar-preview__settings) {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings) {
   --navbar-gold-fill: color-mix(in srgb, var(--rarity-gold) 26%, var(--color-black));
   border-width: 2px;
 }
@@ -10330,8 +10309,8 @@ button.turntable__power:focus-visible {
   :root[data-navbar-style] .navbar::before,
   .navbar-preview[data-navbar-style]::before,
   :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab, .navbar__menu-item, .icon-button, .navbar__login, .navbar__coins, .navbar__brand):hover:not(:disabled)::before,
-  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty),
-  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab--active, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
+  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty),
+  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab--active, .item-target--lit, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
     animation: none;
   }
 }

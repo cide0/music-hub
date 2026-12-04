@@ -72,7 +72,7 @@ There is no database, so everything the app saves is stored in your browser. On 
 
 - Coins are earned by opening album cases, marking albums as listened, going to concerts, adding setlists to playlists and more.
 - The Wheel of Fortune in the navbar can be spun for free once a day and pays out coins, respins, a Pressing item, Mystery Vinyls or one of forty exclusive vinyls that can't be found anywhere else.
-- Pressing items (record bases, patterns, effects and rare broken shards of Mystery Vinyls) are earned by rating an album for the first time (albums you had already rated each paid one item once), going to a concert, putting a setlist on a playlist, every 10 minutes of listening on the Collection's record player, and on the Wheel of Fortune. Each one flies to the navbar's Pressing tab, whose badge counts the new ones until you open the page.
+- Pressing items (record bases, patterns, effects and rare broken shards of Mystery Vinyls) are earned by rating an album for the first time (albums you had already rated each paid one item once), going to a concert, putting a setlist on a playlist, every 10 minutes of listening on the Collection's record player, and on the Wheel of Fortune. Each one flies onto the navbar's Pressing tab (the menu button on phones).
 - Animations and sound effects everywhere! :partying_face:
 
 ### Data & Sync

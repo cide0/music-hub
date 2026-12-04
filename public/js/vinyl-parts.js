@@ -76,8 +76,7 @@
  *   show(ids, options)                 the flight of items already stored
  *   flyRecord(node, from)              a custom record flying home to the
  *                                      Pressing tab (out of the Collection):
- *                                      no chime, no badge
- *   renderBadge(), clearBadge()        the navbar's Pressing badge
+ *                                      no chime
  *   'musichub:items' event             on document, { source, ids }, as items
  *                                      arrive (before their flight)
  * Every item is also announced in a polite live region, and the one-off
@@ -342,27 +341,27 @@ window.MusicHub = window.MusicHub || {};
    * the item's mini preview, glowing purple for a part or gold with
    * sparkles for a shard - bursts out of where it was earned and flies
    * along the coins' path (wallet.js) to the navbar's Pressing tab (the
-   * hamburger button on phones), with the item sound (sfx.js). The tab's
-   * badge counts the items received since the Pressing page was last
-   * opened (store.pressing.unseen; drawn before the first paint by the
-   * navbar's inline script) and counts up as each card lands.
+   * hamburger button on phones), landing on its name with a little hop,
+   * with the item sound (sfx.js). The tab looks selected (purple) from
+   * the moment a card sets off until shortly after the last one lands.
    */
-  var PRESSING_PATH = '/pressing';
   var HISTORY_KEY = 'albumSuggesterHistory';
   // Settings' "Item sound while playing an album": on unless turned off.
   var LISTEN_ITEM_SOUND_SETTING = 'listenItemSound';
   var ITEM_FLY_MS = 1300;
-  // A stream of items (the backfill) flies at most this many cards; the
-  // badge counts the rest.
+  // A stream of items (the backfill) flies at most this many cards.
   var MAX_STREAM_CARDS = 10;
   var STREAM_GAP_MS = 190;
   // With coins from the same action, the item sets off as they land.
   var COINS_LEAD_MS = 1000;
   // The backfill's card stays up this long, the items streaming out of it.
   var SUMMARY_MS = 2600;
+  // What the items fly to stays lit this long after the last one lands
+  // (or, with no flight, this long in all), then fades out over FADE_MS.
+  var LIT_AFTER_MS = 500;
+  var LIT_STILL_MS = 1200;
+  var FADE_MS = 300;
 
-  // Items stored but not landed yet: the badge shows what's stored minus these.
-  var pending = 0;
   // Flights take turns: items from different sources at once fly one after another.
   var queue = Promise.resolve();
 
@@ -376,24 +375,15 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  function onPressingPage() {
-    return window.location.pathname === PRESSING_PATH;
-  }
-
   /**
    * Adds one copy of item `id` to `pressing` (a wallet state's, inside a
-   * wallet update): on the shelf, New, among those ever received - and on
-   * the navbar's badge, unless the Pressing page is what's open, where it
-   * lands straight on the shelf.
+   * wallet update): on the shelf, New, among those ever received.
    */
   function receive(pressing, id) {
     pressing.parts[id] = (pressing.parts[id] || 0) + 1;
     pressing.fresh[id] = (pressing.fresh[id] || 0) + 1;
     if (pressing.received.indexOf(id) === -1) {
       pressing.received.push(id);
-    }
-    if (!onPressingPage()) {
-      pressing.unseen += 1;
     }
   }
 
@@ -436,39 +426,9 @@ window.MusicHub = window.MusicHub || {};
     return id;
   }
 
-  /* --------------------------------------------------------------- badge */
+  /* ---------------------------------------------------------------- hop */
 
-  function badgeText(count) {
-    return count > 99 ? '99+' : String(count);
-  }
-
-  /** The number on the badge: what's stored, less what's still flying; none on the Pressing page. */
-  function badgeCount() {
-    return onPressingPage() ? 0 : Math.max(0, MusicHub.wallet.pressing().unseen - pending);
-  }
-
-  /** Shows `count` (default: badgeCount()) on every badge - the tab's, the hamburger's, a lifted copy's. */
-  function renderBadge(count) {
-    var value = typeof count === 'number' ? count : badgeCount();
-    Array.prototype.forEach.call(document.querySelectorAll('[data-pressing-badge]'), function (node) {
-      node.textContent = badgeText(value);
-      node.hidden = value <= 0;
-    });
-  }
-
-  /** The Pressing page has been opened: nothing unseen any more. */
-  function clearBadge() {
-    MusicHub.wallet.updatePressing(function (pressing) {
-      if (!pressing.unseen) {
-        return false;
-      }
-      pressing.unseen = 0;
-      return true;
-    });
-    renderBadge(0);
-  }
-
-  /** A little hop of what the items fly to (and its badge) as one lands. */
+  /** A little hop of what the items fly to as one lands. */
   function bump(target) {
     if (reducedMotion() || !target || !target.animate) {
       return;
@@ -480,6 +440,31 @@ window.MusicHub = window.MusicHub || {};
       [{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }],
       { duration: 260, easing: 'ease-out' },
     );
+  }
+
+  /**
+   * Lights `node` - and any copy of it lifted over a modal - as if it were
+   * the selected tab (.item-target--lit), fading in. A later flight keeps
+   * it lit rather than letting an earlier one switch it off.
+   */
+  function light(node) {
+    var nodes = [node].concat(Array.prototype.slice.call(document.querySelectorAll('.item-target--lifted')));
+    nodes.forEach(function (each) {
+      window.clearTimeout(each.itemUnlight);
+      window.clearTimeout(each.itemUnfade);
+      each.classList.add('item-target--fade', 'item-target--lit');
+    });
+  }
+
+  /** Lets `node` fade back `after` ms from now. */
+  function unlight(node, after) {
+    window.clearTimeout(node.itemUnlight);
+    node.itemUnlight = window.setTimeout(function () {
+      node.classList.remove('item-target--lit');
+      node.itemUnfade = window.setTimeout(function () {
+        node.classList.remove('item-target--fade');
+      }, FADE_MS);
+    }, after);
   }
 
   /* ---------------------------------------------------------- announcing */
@@ -570,7 +555,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Under an open modal (the Wheel of Fortune) the navbar sits beneath its
-   * backdrop, so a copy of what the items fly to - with its badge - goes in
+   * backdrop, so a copy of what the items fly to goes in
    * `layer` right over it. Returns the function that lets it go again.
    */
   function liftTarget(layer, node) {
@@ -736,8 +721,8 @@ window.MusicHub = window.MusicHub || {};
    * Collection, back to Your pressings: `node` (the record, fixed at
    * `from`, a DOMRect - e.g. a .press-flyer) flies along the items' path
    * to the navbar's Pressing tab (the hamburger button on phones),
-   * shrinking and turning, and lands with a soft pop. No item chime and
-   * nothing on the badge: it's no new item. `node` is gone once it lands;
+   * shrinking and turning, and lands with a soft pop. No item chime:
+   * it's no new item. `node` is gone once it lands;
    * resolves then - at once, without a flight, with reduced motion or
    * nowhere to fly to.
    */
@@ -754,6 +739,7 @@ window.MusicHub = window.MusicHub || {};
     var path = wallet.flightPath(start, goal, 60);
     var duration = ITEM_FLY_MS;
     var end = 26 / from.width;
+    light(to);
     return new Promise(function (resolve) {
       var begun = null;
       function frame(now) {
@@ -778,6 +764,7 @@ window.MusicHub = window.MusicHub || {};
         }
         node.remove();
         bump(to);
+        unlight(to, LIT_AFTER_MS);
         if (MusicHub.sfx && MusicHub.sfx.pressing) {
           MusicHub.sfx.pressing.land();
         }
@@ -789,7 +776,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Shows `ids` (already stored) arriving: a card each - at most
-   * MAX_STREAM_CARDS, the badge counting the rest - flying to the navbar,
+   * MAX_STREAM_CARDS - flying to the navbar,
    * each with the item sound. Options as grant()'s, plus `summary`: the
    * text of a card in the middle of the screen the items stream out of.
    * Queued behind any other items still flying. Resolves once all landed.
@@ -804,9 +791,6 @@ window.MusicHub = window.MusicHub || {};
     if (options.from && typeof options.from !== 'function') {
       options = Object.assign({}, options, { from: startOf(options.from) });
     }
-    var counted = onPressingPage() ? 0 : ids.length;
-    pending += counted;
-    renderBadge();
     // For the Pressing page's shelf, to take them in while it's open.
     document.dispatchEvent(new CustomEvent('musichub:items', { detail: { source: options.source || null, ids: ids.slice() } }));
     var first = item(ids[0]);
@@ -821,33 +805,25 @@ window.MusicHub = window.MusicHub || {};
     }).then(function () {
       return options.delay ? wait(options.delay) : null;
     }).then(function () {
-      return flyAll(ids, options, counted);
+      return flyAll(ids, options);
     }).catch(function (err) {
       console.warn('Could not show the item arriving', err);
-      pending = Math.max(0, pending - counted);
-      renderBadge();
     });
     queue = run;
     return run;
   }
 
-  function flyAll(ids, options, counted) {
+  function flyAll(ids, options) {
     var silent = quiet(options);
     var to = target();
     var layer = usableLayer(options.layer);
     var cards = ids.slice(0, MAX_STREAM_CARDS);
-    // Each card lands its share of the badge's count; the last tops it up.
-    var share = Math.floor(counted / cards.length);
-
-    function landed(index) {
-      pending = Math.max(0, pending - (index === cards.length - 1 ? counted - share * (cards.length - 1) : share));
-      renderBadge();
-    }
-
     if (reducedMotion() || !to || !document.body.animate) {
-      // No flight: the badge just counts up (one chime).
-      pending = Math.max(0, pending - counted);
-      renderBadge();
+      // No flight: just the chime, and the tab lit for a moment.
+      if (to) {
+        light(to);
+        unlight(to, LIT_STILL_MS);
+      }
       itemSound(ids[0], 0, silent);
       return Promise.resolve();
     }
@@ -865,14 +841,17 @@ window.MusicHub = window.MusicHub || {};
     }
     return Promise.all(cards.map(function (id, index) {
       return wait(offset + index * STREAM_GAP_MS).then(function () {
+        if (index === 0) {
+          light(to);
+        }
         itemSound(id, ITEM_FLY_MS, silent);
         return flyCard(id, from, goal, layer);
       }).then(function () {
-        landed(index);
         bump(to);
         Array.prototype.forEach.call(document.querySelectorAll('.item-target--lifted'), bump);
       });
     })).then(function () {
+      unlight(to, LIT_AFTER_MS);
       letGo();
     });
   }
@@ -922,18 +901,7 @@ window.MusicHub = window.MusicHub || {};
     }
   }
 
-  // Another tab received or saw items.
-  document.addEventListener('musichub:walletchange', function () {
-    renderBadge();
-  });
-  window.addEventListener('storage', function (event) {
-    if (event.key === 'store' || event.key === null) {
-      renderBadge();
-    }
-  });
-
   MusicHub.sync.ready(function () {
-    renderBadge();
     backfill();
   });
 
@@ -963,8 +931,6 @@ window.MusicHub = window.MusicHub || {};
     receive: receive,
     show: show,
     flyRecord: flyRecord,
-    renderBadge: renderBadge,
-    clearBadge: clearBadge,
     LISTEN_ITEM_SOUND_SETTING: LISTEN_ITEM_SOUND_SETTING,
   };
 })(window.MusicHub);

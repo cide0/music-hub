@@ -12,9 +12,9 @@
  * The half-built record is the draft, stored in store.pressing.draft as it
  * changes ({ name, recipe }, name null while it's the automatic one), so
  * it survives a reload or a switch of device; the parts in it count as in
- * use on the shelf. Opening the page clears the navbar's badge; the New
- * labels (store.pressing.fresh) are cleared when the page is left, or a
- * tile's as soon as one of its copies goes in the mold.
+ * use on the shelf. The New labels (store.pressing.fresh) are cleared
+ * when the page is left, or a tile's as soon as one of its copies goes in
+ * the mold.
  *
  * Press vinyl (PRESS_PRICE coins, at least one part from the shelf) takes
  * the parts and the coins, stores the record in store.pressing.pressings
@@ -3396,7 +3396,6 @@ window.MusicHub = window.MusicHub || {};
     if (!root) {
       return;
     }
-    MusicHub.vinylParts.clearBadge();
     [
       ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
       ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['name', 'pressing-name'],

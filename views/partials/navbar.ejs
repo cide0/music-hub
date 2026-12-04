@@ -12,9 +12,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
       </svg>
-      <!-- New Pressing items, on phones where the Pressing tab is folded
-           away in this menu (vinyl-parts.js). -->
-      <span class="item-badge navbar__toggle-badge" data-pressing-badge hidden></span>
     </button>
 
     <a class="navbar__brand" href="/">
@@ -28,8 +25,7 @@
           href="<%= tab.href %>"
           <%- tab.href === activePath ? 'aria-current="page"' : '' %>
           <%- tab.pressing ? 'data-pressing-target' : '' %>
-        ><span class="navbar__label"><%= tab.label %></span><% if (tab.pressing) { %>
-          <span class="item-badge" data-pressing-badge title="New items" hidden></span><% } %><% if (tab.coins) { %>
+        ><span class="navbar__label"><%= tab.label %></span><% if (tab.coins) { %>
           <span class="coin-balance" title="Your coins">
             <svg class="coin" data-coin-target aria-hidden="true"><use href="#coin-icon" /></svg>
             <span class="coin-balance__value" data-coin-balance>0</span><span class="visually-hidden"> coins</span>
@@ -167,8 +163,6 @@
 <script>
   /*
    * The balance straight away, rather than a 0 until wallet.js runs - and
-   * the Pressing tab's badge of new items (none on the Pressing page itself;
-   * as renderBadge() in public/js/vinyl-parts.js draws it) - and
    * the Daily Spin's dot, when a spin or a prize is waiting. The day must
    * be worked out like localDay() in public/js/daily-wheel.js. The
    * followed-artists refresh glows the same until the list is first
@@ -176,7 +170,6 @@
    */
   (function () {
     var coins = 0;
-    var unseen = 0;
     var ready = false;
     var neverFetched = false;
     try {
@@ -184,7 +177,6 @@
       neverFetched = !(followed && Array.isArray(followed.artists));
       var store = JSON.parse(localStorage.getItem('store') || 'null');
       coins = Math.max(0, Math.floor(Number(store && store.credits) || 0));
-      unseen = <%- activePath === '/pressing' ? '0' : 'Math.max(0, Math.floor(Number(store && store.pressing && store.pressing.unseen) || 0))' %>;
       var wheel = (store && store.wheel) || {};
       var now = new Date();
       var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
@@ -195,10 +187,6 @@
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-coin-balance]'), function (node) {
       node.textContent = coins.toLocaleString('en-US');
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-pressing-badge]'), function (node) {
-      node.textContent = unseen > 99 ? '99+' : String(unseen);
-      node.hidden = unseen <= 0;
     });
     document.getElementById('wheel-open').classList.toggle('navbar__wheel--ready', ready);
     document.getElementById('followed-refresh').classList.toggle('navbar__refresh--empty', neverFetched);
