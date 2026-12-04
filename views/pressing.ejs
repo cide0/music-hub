@@ -34,6 +34,87 @@
               <div class="mold__record" id="mold-record"></div>
               <svg class="mold__overlay" id="mold-overlay" viewBox="0 0 100 100" aria-hidden="true"></svg>
               <p class="mold__hint" aria-hidden="true">Drag parts here</p>
+              <!-- The record press, on the mold itself (pressing.js): the
+                   parts melt into a hot puck, the steel plate on its
+                   hydraulic ram comes down from the top of the page and
+                   stamps it, the trimming arm cuts the flash ring off
+                   along the record's edge and the record cools into its
+                   colours. Only shown while it presses and until the
+                   record is kept or pressed onto an album. -->
+              <div class="mold__press" aria-hidden="true">
+                <div class="press-machine" id="press-machine">
+                  <div class="press-machine__bed"></div>
+                  <div class="press-machine__melt" id="press-melt"></div>
+                  <div class="press-machine__disc" id="press-disc">
+                    <div class="press-machine__record vinyl-stage" id="press-record"></div>
+                    <div class="press-machine__heat" id="press-heat"></div>
+                    <div class="press-machine__sheen" id="press-sheen"></div>
+                  </div>
+                  <!-- The flash: its pieces (pressing.js), each coming loose
+                       as the knife passes, and the cut line behind it. -->
+                  <svg class="press-machine__flash" id="press-flash" viewBox="-60 -60 120 120">
+                    <g id="press-flash-ring"></g>
+                    <path class="press-machine__kerf" id="press-kerf" pathLength="1"
+                      d="M0 -50 A50 50 0 1 1 0 50 A50 50 0 1 1 0 -50" />
+                  </svg>
+                  <div class="press-machine__puck" id="press-puck"></div>
+                  <!-- The trimming arm, turning on the spindle, its knife on the record's edge. -->
+                  <div class="press-machine__blade" id="press-blade">
+                    <span class="press-machine__arm"></span>
+                    <span class="press-machine__knife"></span>
+                    <span class="press-machine__spindle"></span>
+                  </div>
+                  <div class="press-machine__glow" id="press-glow"></div>
+                  <!-- The press plate and its hydraulic ram, in 3D under one
+                       camera (style.css, .press-machine): looking straight
+                       down from a little in front of the press, so flat
+                       round parts stay circles and the rod rises up the
+                       page, widening towards the camera. -->
+                  <div class="press-machine__plate" id="press-plate">
+                    <!-- The plate's underside: its thickness, showing at the near edge. -->
+                    <span class="press-machine__plate-base"></span>
+                    <!-- The two steam vents on its rim, left and right, where
+                         the steam jets hiss out (press-machine__steam). -->
+                    <span class="press-machine__vent press-machine__vent--left"></span>
+                    <span class="press-machine__vent press-machine__vent--right"></span>
+                    <!-- The ram: its shadow on the plate, the flange bolted
+                         to it (bottom, side, top face) and the rod standing
+                         on that, up out of the page. -->
+                    <span class="press-machine__ram">
+                      <span class="press-machine__ram-shadow"></span>
+                      <span class="press-machine__flange-bottom"></span>
+                      <span class="press-machine__flange-side"></span>
+                      <span class="press-machine__flange-top"></span>
+                      <span class="press-machine__rod"></span>
+                      <span class="press-machine__rod-foot"></span>
+                    </span>
+                    <!-- Two rings machined into the steel, round the ram. -->
+                    <svg class="press-machine__logo" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r="40" class="press-machine__engrave" />
+                      <circle cx="50" cy="50" r="33" class="press-machine__engrave press-machine__engrave--thin" />
+                    </svg>
+                  </div>
+                  <div class="press-machine__steam press-machine__steam--left" id="press-steam-left"></div>
+                  <div class="press-machine__steam press-machine__steam--right" id="press-steam-right"></div>
+                </div>
+                <!-- The pressure gauge in the mold's corner. -->
+                <svg class="press-gauge" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle cx="50" cy="50" r="46" class="press-gauge__rim" />
+                  <circle cx="50" cy="50" r="40" class="press-gauge__face" />
+                  <path d="M 81.9 38.4 A 34 34 0 0 1 79.4 67" class="press-gauge__red" />
+                  <g class="press-gauge__ticks">
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-120 50 50)" />
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-80 50 50)" />
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-40 50 50)" />
+                    <line x1="50" y1="14" x2="50" y2="21" />
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(40 50 50)" />
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(80 50 50)" />
+                    <line x1="50" y1="14" x2="50" y2="21" transform="rotate(120 50 50)" />
+                  </g>
+                  <line x1="50" y1="50" x2="50" y2="18" class="press-gauge__needle" id="press-needle" />
+                  <circle cx="50" cy="50" r="5" class="press-gauge__hub" />
+                </svg>
+              </div>
             </div>
             <p class="visually-hidden" id="mold-help">
               Add parts from the shelf. Select a part in the recipe to turn it with the arrow keys.
@@ -67,6 +148,15 @@
                 </button>
               </div>
               <p class="press__short" id="press-short" hidden>Not enough coins</p>
+            </div>
+            <!-- What's next once a record is out of the press, in place of
+                 the row above (pressing.js). Keep for later (also Escape,
+                 or going on building) sends it to Your pressings. -->
+            <div class="mold-result" id="press-result" hidden>
+              <div class="mold-result__actions">
+                <button type="button" class="button button--ghost" id="press-keep">Keep for later</button>
+                <button type="button" class="button button--primary" id="press-onto">Press onto an album</button>
+              </div>
             </div>
             <!-- On phones: Press vinyl stuck to the bottom of the screen
                  whenever the button above has scrolled away (pressing.js
@@ -196,75 +286,6 @@
         </div>
       </section>
 
-      <!-- The record press (pressing.js): the parts melt into a hot puck,
-           the steel plate stamps it, the flash ring is trimmed off and the
-           record cools into its colours. The X stays greyed out until the
-           record is out; afterwards it (like Escape) keeps it for later. -->
-      <dialog class="modal press-dialog" id="press-dialog" aria-labelledby="press-name">
-        <button type="button" class="icon-button wheel__close press-dialog__close" id="press-close" data-modal-close
-          aria-label="Close" title="Close" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-        <div class="press-stage" id="press-stage" aria-hidden="true">
-          <div class="press-machine">
-            <div class="press-machine__bed"></div>
-            <div class="press-machine__melt" id="press-melt"></div>
-            <div class="press-machine__disc" id="press-disc">
-              <div class="press-machine__record vinyl-stage" id="press-record"></div>
-              <div class="press-machine__heat" id="press-heat"></div>
-              <div class="press-machine__sheen" id="press-sheen"></div>
-            </div>
-            <svg class="press-machine__flash" id="press-flash" viewBox="-60 -60 120 120">
-              <path id="press-flash-path" fill-rule="evenodd" />
-            </svg>
-            <div class="press-machine__puck" id="press-puck"></div>
-            <div class="press-machine__blade" id="press-blade"><span></span></div>
-            <div class="press-machine__glow" id="press-glow"></div>
-            <div class="press-machine__plate" id="press-plate">
-              <!-- The app's vinyl logo, engraved in the steel. -->
-              <svg class="press-machine__logo" viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="40" class="press-machine__engrave" />
-                <circle cx="50" cy="50" r="33" class="press-machine__engrave press-machine__engrave--thin" />
-                <circle cx="50" cy="50" r="26" class="press-machine__engrave press-machine__engrave--thin" />
-                <circle cx="50" cy="50" r="15" class="press-machine__engrave" />
-                <circle cx="50" cy="50" r="3" class="press-machine__engrave press-machine__engrave--fill" />
-                <path d="M30 34 Q36 26 46 24" class="press-machine__engrave press-machine__engrave--thin" />
-              </svg>
-            </div>
-            <div class="press-machine__steam press-machine__steam--left" id="press-steam-left"></div>
-            <div class="press-machine__steam press-machine__steam--right" id="press-steam-right"></div>
-          </div>
-          <!-- The pressure gauge beside the press. -->
-          <svg class="press-gauge" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="46" class="press-gauge__rim" />
-            <circle cx="50" cy="50" r="40" class="press-gauge__face" />
-            <path d="M 81.9 38.4 A 34 34 0 0 1 79.4 67" class="press-gauge__red" />
-            <g class="press-gauge__ticks">
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-120 50 50)" />
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-80 50 50)" />
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(-40 50 50)" />
-              <line x1="50" y1="14" x2="50" y2="21" />
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(40 50 50)" />
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(80 50 50)" />
-              <line x1="50" y1="14" x2="50" y2="21" transform="rotate(120 50 50)" />
-            </g>
-            <line x1="50" y1="50" x2="50" y2="18" class="press-gauge__needle" id="press-needle" />
-            <circle cx="50" cy="50" r="5" class="press-gauge__hub" />
-          </svg>
-        </div>
-        <div class="press-result" id="press-result" hidden>
-          <p class="unbox__eyebrow" id="press-eyebrow">Added to your pressings</p>
-          <h2 class="unbox__name" id="press-name"></h2>
-          <p class="press-result__meta" id="press-meta"></p>
-          <div class="modal__actions unbox__actions">
-            <button type="button" class="button button--ghost" id="press-keep">Keep for later</button>
-            <button type="button" class="button button--primary" id="press-onto">Press onto an album</button>
-          </div>
-        </div>
-      </dialog>
-
       <!-- Press onto an album (pressing.js pressOntoAlbum): once an album is
            picked, its cover drops onto the record's blank label, and the
            record is in the Collection. The X is greyed out until it lands. -->
@@ -285,7 +306,7 @@
           <h2 class="unbox__name" id="onto-name"></h2>
           <p class="unbox__album" id="onto-album"></p>
           <div class="modal__actions unbox__actions">
-            <a class="button button--primary" id="onto-collection" href="/collection?filter=custom">View collection</a>
+            <a class="button button--primary" id="onto-collection" href="/collection">View collection</a>
           </div>
         </div>
       </dialog>
@@ -311,6 +332,7 @@
     <script src="/js/unbox.js"></script>
     <script src="/js/daily-wheel.js"></script>
     <script src="/js/confirm-dialog.js"></script>
+    <script src="/js/tear.js"></script>
     <script src="/js/pressing.js"></script>
   </body>
 </html>

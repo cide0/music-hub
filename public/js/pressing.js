@@ -20,7 +20,9 @@
  * Press vinyl (PRESS_PRICE coins, at least one part from the shelf) takes
  * the parts and the coins, stores the record in store.pressing.pressings
  * ({ id, name, recipe, pressedAt }) and empties the draft - one `store`
- * write - then plays the press in its dialog. Your pressings lists those
+ * write - then plays the press on the mold itself, the result (Keep for
+ * later, Press onto an album) under it in place of the tools until the
+ * record is kept - also by going on building. Your pressings lists those
  * records (rename, Press onto an album); a click on one loads it into the
  * mold (`editing`): its parts locked, new ones added on top, Press again
  * updating the same record. Nothing about that is stored until it's
@@ -89,13 +91,17 @@ window.MusicHub = window.MusicHub || {};
   var draft = { name: null, recipe: emptyRecipe() };
   // A pressed record loaded into the mold to add parts to: { id, name } or null.
   var editing = null;
-  // The press dialog is playing (nothing else may change meanwhile).
+  // The press is playing on the mold (nothing else may change meanwhile).
   var pressBusy = false;
-  // The record shown in the press dialog: { id, name, recipe, updated }.
+  // The record in the press on the mold, from the press until it's kept
+  // or pressed onto an album: { id, name, recipe, updated }.
   var pressed = null;
   // Your pressings: a card per record id ({ node, record, sig, ... }) and
   // the touch screens' spotlight.
   var cards = {};
+  // Deleted records' cards still tearing apart: Your pressings waits to
+  // close the gap until they're gone (deletePressing).
+  var tearingCards = 0;
   // Whether the mold's name is being typed (its heading turned into a field).
   var naming = false;
   var spotlight = null;
@@ -484,13 +490,13 @@ window.MusicHub = window.MusicHub || {};
     els.mold.classList.toggle('mold--empty', empty);
     els.mold.classList.toggle('mold--editing', !!editing);
     // Remix only rolls what isn't pressed yet; Clear only takes that off.
-    els.remix.disabled = !['patterns', 'shards', 'effects'].some(function (slot) {
+    els.remix.disabled = pressBusy || !['patterns', 'shards', 'effects'].some(function (slot) {
       return recipe[slot].some(function (entry) {
         return !entry.locked;
       });
     });
     // On a pressed record the trash bin takes it off the mold.
-    els.clear.disabled = !editing && empty;
+    els.clear.disabled = pressBusy || (!editing && empty);
     var clearLabel = editing ? 'Take off the mold' : 'Clear';
     els.clear.setAttribute('aria-label', clearLabel);
     els.clear.title = clearLabel;
@@ -500,11 +506,11 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * The mold's heading: the record's name - the new vinyl's own, else "New
-   * vinyl"; a loaded pressed record's. A click on it renames it
-   * (startNaming).
+   * vinyl"; a loaded pressed record's; the one in the press while it's on
+   * the mold. A click on it renames it (startNaming).
    */
   function renderHeading() {
-    var name = editing ? editing.name : draft.name;
+    var name = pressed ? pressed.name : editing ? editing.name : draft.name;
     els.moldNameText.textContent = name || 'New vinyl';
     els.moldName.classList.toggle('mold__name--unnamed', !name);
     els.moldName.setAttribute('aria-label', name ? 'Rename ' + name : 'Name your vinyl');
@@ -521,6 +527,7 @@ window.MusicHub = window.MusicHub || {};
     if (naming || pressBusy) {
       return;
     }
+    settlePress();
     naming = true;
     var name = editing ? editing.name : draft.name;
     els.moldNameField.value = name || '';
@@ -722,6 +729,7 @@ window.MusicHub = window.MusicHub || {};
     if (!item || trading || pressBusy) {
       return;
     }
+    settlePress();
     var pressing = wallet.pressing();
     var recipe = draft.recipe;
     var slot = SLOT_OF[item.kind];
@@ -729,8 +737,8 @@ window.MusicHub = window.MusicHub || {};
       refuse('A pressed record keeps its base', tile);
       return;
     }
+    // Nothing left (its tile isn't clickable then): nothing happens.
     if (leftOf(id, pressing, used(pressing)) <= 0) {
-      refuse('No ' + item.name + ' left on your shelf', tile);
       return;
     }
     // A new base only adds a layer in place of Standard Black.
@@ -1728,7 +1736,7 @@ window.MusicHub = window.MusicHub || {};
     els.press.classList.toggle('press--short', short);
     els.pressShort.hidden = !short;
     els.pressLabel.textContent = editing ? 'Press again for' : 'Press vinyl for';
-    els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy;
+    els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy || !!pressed;
     // The phones' copy stuck to the bottom of the screen, in step with it.
     els.pressDock.classList.toggle('press--short', short);
     els.pressDockLabel.textContent = els.pressLabel.textContent;
@@ -1816,7 +1824,6 @@ window.MusicHub = window.MusicHub || {};
     var name = typed || currentAuto() || 'Test Pressing';
     var was = { draft: draft, editing: editing, selected: selected };
     var record = null;
-    var oldRecipe = null;
     // The mold as it'll be afterwards, set before the write so the change
     // it announces finds it already so.
     if (editing) {
@@ -1861,7 +1868,6 @@ window.MusicHub = window.MusicHub || {};
       state.credits -= PRESS_PRICE;
       if (was.editing) {
         var old = pressing.pressings[index];
-        oldRecipe = old.recipe;
         record = { id: old.id, name: name, recipe: recipe, pressedAt: old.pressedAt };
         pressing.pressings[index] = record;
       } else {
@@ -1885,35 +1891,94 @@ window.MusicHub = window.MusicHub || {};
     playPress({
       record: record,
       updated: !!was.editing,
-      // What melts into the puck: the parts taken - and the pressed record itself, pressed again.
+      // What melts into the puck: the parts taken, sliding in - and the
+      // record as it lay in the mold.
       melt: Object.keys(take).reduce(function (list, id) {
         for (var i = 0; i < take[id]; i += 1) {
           list.push(id);
         }
         return list;
       }, []),
-      old: oldRecipe,
+      shown: recipe,
     });
   }
 
-  /* ------------------------------------------------------ press dialog */
+  /* ---------------------------------------------- press, on the mold */
 
-  // The press's steps, in ms (the plan's 4.5 s, with the result coming in).
-  var PRESS_MS = { puck: 600, stamp: 800, pressure: 800, trim: 1000, cool: 700 };
-  // How long the plate takes to fall onto the puck, within the stamp.
-  var DROP_MS = 240;
+  // The press's steps, in ms (about 6.5 s, slow enough to watch; the trim
+  // slowest, the blade taking its time round the hot record).
+  var PRESS_MS = { puck: 1000, stamp: 1000, pressure: 1500, trim: 2000, cool: 1300 };
+  // How long the ram takes to come down from the top of the page onto the
+  // puck, within the stamp - slow to start, heavy at the end.
+  var DROP_MS = 520;
+  // The trim, as parts of PRESS_MS.trim (in step with sfx.js's whirr and
+  // clatter): the arm cuts once round from CUT_FROM to CUT_TO, then the
+  // loose flash ring drops.
+  var CUT_FROM = 0.3;
+  var CUT_TO = 0.85;
+  // The flash ring's pieces, each coming loose as the knife passes it.
+  var FLASH_PIECES = 48;
+  // The record's edge, where the knife cuts, in the flash's -60..60.
+  var EDGE_R = 50;
 
-  /** A ragged ring of excess vinyl round the record's edge (the flash), as a path in -60..60. */
-  function flashPath() {
-    var points = [];
-    var count = 44;
-    for (var i = 0; i < count; i += 1) {
-      var angle = i / count * Math.PI * 2;
-      var r = 51 + Math.random() * 3.5 + (i % 3 === 0 ? Math.random() * 2 : 0);
-      points.push((Math.sin(angle) * r).toFixed(2) + ' ' + (-Math.cos(angle) * r).toFixed(2));
+  /** A point `r` from the middle at `angle` (0 at the top, clockwise), in the flash's units. */
+  function polar(angle, r) {
+    return (Math.sin(angle) * r).toFixed(2) + ' ' + (-Math.cos(angle) * r).toFixed(2);
+  }
+
+  /**
+   * The flash: the ragged ring of excess vinyl round the record's edge,
+   * as FLASH_PIECES paths in -60..60 (neighbours sharing their ragged
+   * corners), each with the angle where it ends - clockwise from the top,
+   * the way the knife goes.
+   */
+  function flashPieces() {
+    var steps = FLASH_PIECES * 2;
+    var outer = [];
+    for (var i = 0; i < steps; i += 1) {
+      outer.push(51.2 + Math.random() * 3.5 + (i % 3 === 0 ? Math.random() * 2 : 0));
     }
-    // The outline, then the record's edge cut out of it.
-    return 'M' + points.join(' L') + ' Z M0 -49.6 A49.6 49.6 0 1 0 0 49.6 A49.6 49.6 0 1 0 0 -49.6 Z';
+    var pieces = [];
+    for (var p = 0; p < FLASH_PIECES; p += 1) {
+      var a0 = (p * 2) / steps * Math.PI * 2;
+      var a1 = (p * 2 + 1) / steps * Math.PI * 2;
+      var a2 = (p * 2 + 2) / steps * Math.PI * 2;
+      var d = 'M' + polar(a0, outer[p * 2]) + ' L' + polar(a1, outer[p * 2 + 1]) + ' L' + polar(a2, outer[(p * 2 + 2) % steps])
+        // A hair past each end, so no seam shows between neighbours.
+        + ' L' + polar(a2 + 0.004, EDGE_R) + ' A' + EDGE_R + ' ' + EDGE_R + ' 0 0 0 ' + polar(a0 - 0.004, EDGE_R) + ' Z';
+      pieces.push({ d: d, mid: a1, end: a2 });
+    }
+    return pieces;
+  }
+
+  // The press's camera, as in style.css's .press-machine: its height
+  // above the mold, how far in front of it it stands, and how high the
+  // ram's rod reaches above the plate's face (its flange and rod).
+  var CAMERA = { height: 1200, before: 1600, rodTop: 436 };
+
+  /**
+   * The plate's transform `z` px above the mold (the ram coming down,
+   * going up), its parts in 3D with it.
+   */
+  function plateAt(z) {
+    return 'translate(-50%, -50%) translateZ(' + z.toFixed(1) + 'px)';
+  }
+
+  /**
+   * How high above the mold the plate starts and ends: high enough that
+   * the camera sees it clear of the top of the screen - lower than the
+   * camera, its rod's top end and all.
+   */
+  function rammedUp() {
+    var rect = els.pressDisc.getBoundingClientRect();
+    // Its middle's way down the screen, and its radius, with room to spare.
+    var below = rect.top + rect.height / 2 + 60;
+    var radius = els.pressPlate.offsetWidth / 2;
+    // Seen from the camera, `z` up, its middle rises before * z / (height - z)
+    // and it grows by height / (height - z): clear of the top once
+    // z > height * (below + radius) / (before + below).
+    var clear = CAMERA.height * (below + radius) / (CAMERA.before + below);
+    return Math.min(clear, CAMERA.height - CAMERA.rodTop - 150);
   }
 
   function animate(node, frames, options) {
@@ -1921,19 +1986,29 @@ window.MusicHub = window.MusicHub || {};
     return animation.finished.catch(function () {});
   }
 
-  /** The press dialog back to its start: plate up, nothing hot, no result. */
+  // The mold shaking as the plate lands (cancelled with the rest).
+  var pressShake = null;
+
+  /** The press on the mold back to its start: plate up, nothing hot, no result. */
   function resetPressStage() {
-    [els.pressPlate, els.pressPuck, els.pressDisc, els.pressHeat, els.pressSheen, els.pressFlash, els.pressBlade,
-      els.pressGlow, els.pressNeedle, els.pressDialog].forEach(function (node) {
+    [els.pressPlate, els.pressPuck, els.pressDisc, els.pressHeat, els.pressSheen, els.pressFlash, els.pressKerf,
+      els.pressBlade, els.pressGlow, els.pressNeedle].forEach(function (node) {
       node.getAnimations().forEach(function (animation) {
         animation.cancel();
       });
     });
+    if (pressShake) {
+      pressShake.cancel();
+      pressShake = null;
+    }
     els.pressMelt.replaceChildren();
     els.pressSteamLeft.replaceChildren();
     els.pressSteamRight.replaceChildren();
-    els.pressStage.classList.remove('press-stage--done', 'press-stage--still');
-    els.pressResult.hidden = true;
+    els.pressDisc.style.opacity = '';
+    els.pressHeat.style.opacity = '0';
+    els.pressFlash.style.opacity = '0';
+    els.pressFlashRing.replaceChildren();
+    els.mold.classList.remove('mold--pressed', 'mold--press-still');
   }
 
   /** Steam hissing out at both sides of the plate. */
@@ -1947,7 +2022,7 @@ window.MusicHub = window.MusicHub || {};
         animate(puff, [
           { transform: 'translate(0, 0) scale(0.3)', opacity: 0.95 },
           { transform: 'translate(' + (jet[1] * reach).toFixed(0) + 'px, ' + rise.toFixed(0) + 'px) scale(' + (1.4 + Math.random()).toFixed(2) + ')', opacity: 0 },
-        ], { duration: 650 + Math.random() * 250, delay: i * 70, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }).then(puff.remove.bind(puff));
+        ], { duration: 950 + Math.random() * 350, delay: i * 100, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }).then(puff.remove.bind(puff));
       }
     });
   }
@@ -1960,22 +2035,20 @@ window.MusicHub = window.MusicHub || {};
       steps = steps.then(fn);
     }
 
-    // 1. The puck: the parts slide in to the middle and melt into a glowing puck.
+    // 1. The puck: the parts slide in to the middle and melt, with the
+    // record as it lay in the mold, into a glowing puck.
     then(function () {
       sound('puck', PRESS_MS.puck / 1000);
       els.pressDisc.style.opacity = '0';
-      if (info.old) {
-        // The record pressed again melts down along with the new parts.
-        var old = el('div', 'press-machine__old');
-        var oldRecord = vinyl.renderCustom(info.old, { label: 'blank' });
-        vinyl.setPlaying(oldRecord, false);
-        old.appendChild(oldRecord);
-        els.pressMelt.appendChild(old);
-        animate(old, [
-          { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, filter: 'brightness(1)' },
-          { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0, filter: 'brightness(1.8)' },
-        ], { duration: PRESS_MS.puck, easing: 'ease-in' });
-      }
+      var old = el('div', 'press-machine__old');
+      var oldRecord = vinyl.renderCustom(info.shown);
+      vinyl.setPlaying(oldRecord, !reducedMotion());
+      old.appendChild(oldRecord);
+      els.pressMelt.appendChild(old);
+      animate(old, [
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, filter: 'brightness(1)' },
+        { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0, filter: 'brightness(1.8)' },
+      ], { duration: PRESS_MS.puck, easing: 'ease-in' });
       var shown = info.melt.slice(0, 19);
       shown.forEach(function (id, index) {
         var bit = el('div', 'press-machine__part' + (parts.isShard(id) ? ' press-machine__part--shard' : ''));
@@ -2001,14 +2074,16 @@ window.MusicHub = window.MusicHub || {};
       return wait(PRESS_MS.puck);
     });
 
-    // 2. The stamp: the steel plate drops and slams onto the puck - thud, shake, steam.
+    // 2. The stamp: the steel plate comes down on its ram from the top of
+    // the page and slams onto the puck - thud, shake, steam.
     then(function () {
       els.pressMelt.replaceChildren();
-      animate(els.pressPlate, [
-        { transform: 'translate(-50%, -50%) translateY(' + (-size * 1.6).toFixed(0) + 'px)' },
-        { transform: 'translate(-50%, -50%) translateY(0)' },
-      ], { duration: DROP_MS, easing: 'cubic-bezier(0.6, 0, 1, 0.6)' });
-      return wait(DROP_MS).then(function () {
+      // The blow when it has truly landed: on a busy page an animation can
+      // start a frame or two late, and a timer would stamp in mid-air.
+      return animate(els.pressPlate, [
+        { transform: plateAt(rammedUp()), visibility: 'visible' },
+        { transform: plateAt(0), visibility: 'visible' },
+      ], { duration: DROP_MS, easing: 'cubic-bezier(0.55, 0, 0.9, 0.55)' }).then(function () {
         sound('stamp');
         animate(els.pressPuck, [
           { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
@@ -2016,10 +2091,16 @@ window.MusicHub = window.MusicHub || {};
         ], { duration: 120, easing: 'ease-out' });
         els.pressDisc.style.opacity = '1';
         els.pressHeat.style.opacity = '0.92';
-        els.pressDialog.animate([
+        pressShake = els.mold.animate([
           { translate: '0 0' }, { translate: '-3px 2px' }, { translate: '3px -2px' }, { translate: '-2px 1px' },
           { translate: '2px 0' }, { translate: '0 0' },
         ], { duration: 280, easing: 'linear' });
+        // The ram gives a little under the blow, and settles.
+        animate(els.pressPlate, [
+          { transform: plateAt(0), visibility: 'visible' },
+          { transform: plateAt(5), visibility: 'visible', offset: 0.35 },
+          { transform: plateAt(0), visibility: 'visible' },
+        ], { duration: 220, easing: 'ease-out' });
         steam();
         return wait(PRESS_MS.stamp - DROP_MS);
       });
@@ -2039,29 +2120,95 @@ window.MusicHub = window.MusicHub || {};
       return wait(PRESS_MS.pressure);
     });
 
-    // 4. Lift and trim: the plate lifts off the hot record, the blade goes
-    // round once and the flash ring drops away.
+    // 4. Lift and trim: the ram pulls the plate back up off the hot record
+    // and out of the top of the page, the trimming arm swings in and its
+    // knife cuts once round the record's edge - the flash coming loose
+    // piece by piece behind it, a dark cut line and a few hot sparks - then
+    // the loose ring drops away.
     then(function () {
       sound('trim', PRESS_MS.trim / 1000);
-      els.pressFlashPath.setAttribute('d', flashPath());
+      var pieces = flashPieces();
+      var nodes = pieces.map(function (piece) {
+        var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', piece.d);
+        path.setAttribute('class', 'press-machine__flash-piece');
+        els.pressFlashRing.appendChild(path);
+        return path;
+      });
       els.pressFlash.style.opacity = '1';
-      animate(els.pressGlow, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
+      animate(els.pressGlow, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
       animate(els.pressNeedle, [{ transform: 'rotate(106deg)' }, { transform: 'rotate(-120deg)' }],
-        { duration: 700, easing: 'ease-in-out' });
+        { duration: 1000, easing: 'ease-in-out' });
       animate(els.pressPlate, [
-        { transform: 'translate(-50%, -50%) translateY(0)' },
-        { transform: 'translate(-50%, -50%) translateY(' + (-size * 1.7).toFixed(0) + 'px)' },
-      ], { duration: 420, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' });
+        { transform: plateAt(0), visibility: 'visible' },
+        { transform: plateAt(rammedUp()), visibility: 'visible' },
+      ], { duration: 650, easing: 'cubic-bezier(0.45, 0, 0.7, 1)' });
+
+      var cutAt = PRESS_MS.trim * CUT_FROM;
+      var cutMs = PRESS_MS.trim * (CUT_TO - CUT_FROM);
+      var swing = 160;
+      // The arm swings in onto the edge at the top, goes once round at an
+      // even speed, and swings away.
       animate(els.pressBlade, [
-        { transform: 'translate(-50%, -50%) rotate(0deg)', opacity: 0 },
-        { transform: 'translate(-50%, -50%) rotate(20deg)', opacity: 1, offset: 0.08 },
-        { transform: 'translate(-50%, -50%) rotate(340deg)', opacity: 1, offset: 0.92 },
-        { transform: 'translate(-50%, -50%) rotate(360deg)', opacity: 0 },
-      ], { duration: PRESS_MS.trim * 0.55, delay: PRESS_MS.trim * 0.3, easing: 'ease-in-out' });
+        { transform: 'translate(-50%, -50%) rotate(0deg) scale(1.12)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 1 },
+      ], { duration: swing, delay: cutAt - swing, easing: 'ease-out' });
+      animate(els.pressBlade, [
+        { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) rotate(360deg) scale(1)', opacity: 1 },
+      ], { duration: cutMs, delay: cutAt, easing: 'linear' });
+      animate(els.pressBlade, [
+        { transform: 'translate(-50%, -50%) rotate(360deg) scale(1)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) rotate(368deg) scale(1.12)', opacity: 0 },
+      ], { duration: swing, delay: cutAt + cutMs, easing: 'ease-in' });
+      // The cut line, drawn behind the knife.
+      animate(els.pressKerf, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+        { duration: cutMs, delay: cutAt, easing: 'linear' });
+      // Each piece comes loose as the knife passes its end: it shifts a
+      // little out from the record, cooling darker.
+      pieces.forEach(function (piece, index) {
+        var dx = Math.sin(piece.mid) * 1.6;
+        var dy = -Math.cos(piece.mid) * 1.6;
+        animate(nodes[index], [
+          { transform: 'translate(0px, 0px)', fill: 'var(--press-hot)' },
+          { transform: 'translate(' + dx.toFixed(2) + 'px, ' + dy.toFixed(2) + 'px)',
+            fill: 'color-mix(in srgb, var(--press-hot) 72%, var(--color-black))' },
+        ], { duration: 180, delay: cutAt + piece.end / (Math.PI * 2) * cutMs, easing: 'ease-out' });
+      });
+      // Sparks flicking off the knife, backwards along the cut and out.
+      var radius = size / 2;
+      for (var i = 0; i < 36; i += 1) {
+        var turn = (i + Math.random()) / 36;
+        var angle = turn * Math.PI * 2;
+        var spark = el('span', 'press-machine__spark');
+        els.pressMelt.appendChild(spark);
+        var x = Math.sin(angle) * radius;
+        var y = -Math.cos(angle) * radius;
+        // Backwards along the circle (against the knife), and outwards.
+        var back = 10 + Math.random() * 14;
+        var out = 6 + Math.random() * 12;
+        var tx = x - Math.cos(angle) * back + Math.sin(angle) * out;
+        var ty = y - Math.sin(angle) * back - Math.cos(angle) * out;
+        animate(spark, [
+          { transform: 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(1)', opacity: 1 },
+          { transform: 'translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(0.3)', opacity: 0 },
+        ], { duration: 260 + Math.random() * 160, delay: cutAt + turn * cutMs, easing: 'ease-out' })
+          .then(spark.remove.bind(spark));
+      }
+      // The loose ring drops off, shrinking as it falls away from the
+      // camera - never past the bottom of the page, which would grow it
+      // and show its scrollbar for a moment.
+      var ring = els.pressFlash.getBoundingClientRect();
+      var turn = 24 * Math.PI / 180;
+      var shrink = 0.8;
+      // How far the turned, shrunk ring reaches below its own box.
+      var spread = ring.height / 2 * (shrink * (Math.cos(turn) + Math.sin(turn)) - 1);
+      var room = document.documentElement.scrollHeight - window.scrollY - ring.bottom - spread - 8;
+      var fall = Math.max(0, Math.min(size * 1.3, room));
       animate(els.pressFlash, [
-        { transform: 'translate(-50%, -50%) translateY(0) rotate(0deg)', opacity: 1 },
-        { transform: 'translate(-50%, -50%) translateY(' + (size * 1.3).toFixed(0) + 'px) rotate(24deg)', opacity: 0 },
-      ], { duration: 520, delay: PRESS_MS.trim * 0.85, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' });
+        { transform: 'translate(-50%, -50%) translateY(0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) translateY(' + fall.toFixed(0) + 'px) rotate(24deg) scale(' + shrink + ')', opacity: 0 },
+      ], { duration: 750, delay: PRESS_MS.trim * CUT_TO + 40, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' });
       return wait(PRESS_MS.trim);
     });
 
@@ -2073,45 +2220,52 @@ window.MusicHub = window.MusicHub || {};
         { transform: 'translateX(-110%)', opacity: 0 },
         { transform: 'translateX(-40%)', opacity: 1, offset: 0.3 },
         { transform: 'translateX(110%)', opacity: 0 },
-      ], { duration: 650, delay: 330, easing: 'ease-in-out' });
+      ], { duration: 950, delay: 450, easing: 'ease-in-out' });
       return wait(PRESS_MS.cool);
     });
     return steps.then(function () {
       els.pressFlash.style.opacity = '0';
+      // What's done is back at rest, out of sight (the heat stays faded
+      // by its animation): the flash ring, fallen and turned, would
+      // otherwise still reach past the screen's side.
+      els.pressFlashRing.replaceChildren();
+      [els.pressFlash, els.pressKerf, els.pressBlade, els.pressPlate, els.pressPuck, els.pressGlow, els.pressNeedle,
+        els.pressSheen].forEach(function (node) {
+        node.getAnimations().forEach(function (animation) {
+          animation.cancel();
+        });
+      });
     });
   }
 
   /**
-   * The press dialog for `info.record` (just stored): the animation - or,
-   * with reduced motion, straight to the result with only the final ping -
-   * then the record spinning slowly, its name and what's next.
+   * The press on the mold for `info.record` (just stored): the animation -
+   * or, with reduced motion, straight to the result with only the final
+   * ping - then the record spinning slowly in the mold, its name in the
+   * heading, and under it, in place of the tools, Keep for later and
+   * Press onto an album.
    */
   function playPress(info) {
     var record = info.record;
     pressed = { id: record.id, name: record.name, recipe: record.recipe, updated: info.updated };
     pressBusy = true;
-    renderPress();
     resetPressStage();
-    els.pressClose.disabled = true;
     var disc = vinyl.renderCustom(record.recipe);
     disc.style.setProperty('--vinyl-spin', '5.4s');
     vinyl.setPlaying(disc, false);
     els.pressRecord.replaceChildren(disc);
     var glow = vinyl.glowColorsAny({ custom: true, recipe: record.recipe });
-    els.pressDialog.style.setProperty('--record-glow', glow.glow);
-    els.pressDialog.style.setProperty('--record-accent', glow.accent);
-    els.pressEyebrow.textContent = info.updated ? 'Updated in your pressings' : 'Added to your pressings';
-    els.pressName.textContent = record.name;
-    els.pressMeta.textContent = plural(partCount(record.recipe), 'part', 'parts');
-    els.pressHeat.style.opacity = '0';
-    els.pressFlash.style.opacity = '0';
-    els.pressDialog.showModal();
+    els.mold.style.setProperty('--record-glow', glow.glow);
+    els.mold.style.setProperty('--record-accent', glow.accent);
+    els.mold.classList.add('mold--pressing');
+    renderMold();
+    renderPress();
 
     var still = reducedMotion() || !document.body.animate;
     var run;
     if (still) {
       // The mold cross-fades straight to the result, with only the ping.
-      els.pressStage.classList.add('press-stage--still');
+      els.mold.classList.add('mold--press-still');
       els.pressDisc.style.opacity = '1';
       sound('ping');
       run = Promise.resolve();
@@ -2119,42 +2273,64 @@ window.MusicHub = window.MusicHub || {};
       run = animatePress(info);
     }
     run.then(function () {
+      if (!pressed || pressed.id !== record.id) {
+        return;
+      }
       pressBusy = false;
-      els.pressClose.disabled = false;
-      els.pressStage.classList.add('press-stage--done');
+      els.mold.classList.add('mold--pressed');
       vinyl.setPlaying(disc, !reducedMotion());
+      // Its focus went with the disabled Press button: on to what's next.
+      var active = document.activeElement;
+      var refocus = !active || active === document.body || els.press.contains(active) || els.pressDock.contains(active);
+      els.press.hidden = true;
       els.pressResult.hidden = false;
-      els.pressOnto.focus();
+      if (refocus) {
+        els.pressOnto.focus({ preventScroll: true });
+      }
+      renderMold();
       renderPress();
     });
   }
 
-  /** Closes the press dialog (once it has played). */
-  function closePress() {
-    if (pressBusy || !els.pressDialog.open) {
-      return false;
-    }
+  /** The press off the mold: it shows what it holds again, the tools back under it. */
+  function endPress() {
+    pressed = null;
     vinyl.setPlaying(els.pressRecord, false);
-    els.pressDialog.close();
-    return true;
+    els.pressRecord.replaceChildren();
+    resetPressStage();
+    els.mold.classList.remove('mold--pressing');
+    els.pressResult.hidden = true;
+    els.press.hidden = false;
+    renderMold();
+    renderPress();
   }
 
   /**
-   * Keep for later (and the X, Escape): the dialog closes and the record
-   * flies to the Your pressings tab, whose count goes up as it lands.
+   * Keep for later (and Escape, or going on building): the record flies
+   * out of the mold to the Your pressings tab, whose count goes up as it
+   * lands, and the mold is back to what it holds.
    */
   function keepForLater() {
     if (pressBusy || !pressed) {
       return;
     }
-    var from = els.pressRecord.getBoundingClientRect();
+    var refocus = els.pressResult.contains(document.activeElement);
+    var from = els.pressDisc.getBoundingClientRect();
     var recipe = pressed.recipe;
-    pressed = null;
-    closePress();
+    endPress();
     flyToTab(recipe, from).then(function () {
       popTab();
     });
-    focusAfterPress();
+    if (refocus) {
+      focusAfterPress();
+    }
+  }
+
+  /** The mold used again while a pressed record still lies in it: that one kept for later first. */
+  function settlePress() {
+    if (pressed && !pressBusy) {
+      keepForLater();
+    }
   }
 
   function focusAfterPress() {
@@ -2256,6 +2432,14 @@ window.MusicHub = window.MusicHub || {};
     var record = findPressing(id);
     if (!record) {
       return;
+    }
+    if (pressed) {
+      // The one in the press leaves the mold; another is kept for later.
+      if (pressed.id === id) {
+        endPress();
+      } else {
+        keepForLater();
+      }
     }
     if (naming) {
       finishNaming(true);
@@ -2423,14 +2607,13 @@ window.MusicHub = window.MusicHub || {};
     els.ontoDialog.close();
   }
 
-  /** Press onto an album from the press's result: the dialog closes first (no flight). */
+  /** Press onto an album from the press's result: the press leaves the mold first (no flight). */
   function pressResultOnto() {
     if (pressBusy || !pressed) {
       return;
     }
     var id = pressed.id;
-    pressed = null;
-    closePress();
+    endPress();
     pressOntoAlbum(id);
   }
 
@@ -2568,6 +2751,7 @@ window.MusicHub = window.MusicHub || {};
     }
     tile.count.textContent = text;
     tile.node.classList.toggle('part-tile--out', left <= 0);
+    tile.node.setAttribute('aria-disabled', left <= 0 ? 'true' : 'false');
     var fresh = trade ? 0 : newCount(item.id);
     tile.tag.hidden = !fresh;
     tile.tag.textContent = fresh > 1 ? '×' + fresh + ' new' : 'New';
@@ -2706,7 +2890,9 @@ window.MusicHub = window.MusicHub || {};
 
   function onTileDown(event) {
     var tile = event.target.closest('.part-tile');
-    if (!tile || trade || trading || (event.pointerType === 'mouse' && event.button !== 0)) {
+    // Nothing left of it: it can't be picked up.
+    if (!tile || tile.classList.contains('part-tile--out') || trade || trading
+      || (event.pointerType === 'mouse' && event.button !== 0)) {
       return;
     }
     var touch = event.pointerType === 'touch';
@@ -2854,6 +3040,10 @@ window.MusicHub = window.MusicHub || {};
       swallowClick = false;
       return;
     }
+    // Nothing left of it: not clickable - no sound, no message.
+    if (tile.classList.contains('part-tile--out')) {
+      return;
+    }
     if (trade) {
       tradeAdd(tile.dataset.id, tile);
       return;
@@ -2955,8 +3145,8 @@ window.MusicHub = window.MusicHub || {};
       refuse('The five slots are full', tile);
       return;
     }
+    // No spare left (its tile isn't clickable then): nothing happens.
     if (spareOf(id, pressing, used(pressing)) - chosen(id) <= 0) {
-      refuse('No spare ' + parts.item(id).name + ' left', tile);
       return;
     }
     trade.slots.push(id);
@@ -3401,8 +3591,9 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * A card in Your pressings: the record with its Test Pressing label, its
-   * pattern behind the text, the name, "Pressed <date> · 7 parts", and
-   * Press onto album. Anywhere else on it loads the record into the mold
+   * pattern behind the text, the name, "Pressed <date> · 7 parts" and
+   * Press onto album, and in the top-right corner the X that deletes it.
+   * Anywhere else on it loads the record into the mold
    * (where its name is renamed, in the mold's heading).
    */
   function buildCard(record) {
@@ -3431,13 +3622,21 @@ window.MusicHub = window.MusicHub || {};
     actions.appendChild(onto);
     body.appendChild(actions);
     node.appendChild(body);
+    var remove = el('button', 'icon-button pressing-card__delete');
+    remove.type = 'button';
+    remove.dataset.action = 'delete';
+    remove.title = 'Delete';
+    remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" />'
+      + '<line x1="6" y1="6" x2="18" y2="18" /></svg>';
+    node.appendChild(remove);
 
     var colors = vinyl.glowColorsAny({ custom: true, recipe: record.recipe });
     node.style.setProperty('--record-glow', colors.glow);
     node.style.setProperty('--record-accent', colors.accent);
 
     var card = {
-      node: node, record: disc, open: open, meta: meta, onto: onto,
+      node: node, record: disc, open: open, meta: meta, onto: onto, remove: remove,
       sig: JSON.stringify([record.recipe, record.pressedAt]),
     };
     if (!NO_HOVER) {
@@ -3472,6 +3671,7 @@ window.MusicHub = window.MusicHub || {};
     card.open.setAttribute('aria-label', 'Add parts to ' + record.name);
     card.meta.textContent = 'Pressed ' + formatDate(record.pressedAt) + ' · ' + plural(partCount(record.recipe), 'part', 'parts');
     card.onto.setAttribute('aria-label', 'Press ' + record.name + ' onto an album');
+    card.remove.setAttribute('aria-label', 'Delete ' + record.name);
     var current = !!(editing && editing.id === record.id);
     card.node.classList.toggle('pressing-card--editing', current);
     card.open.setAttribute('aria-current', current ? 'true' : 'false');
@@ -3480,9 +3680,13 @@ window.MusicHub = window.MusicHub || {};
   /**
    * Your pressings: a card per record, newest first (kept and only
    * repainted while the record doesn't change), and the line to the
-   * custom vinyls already in the Collection.
+   * custom vinyls already in the Collection. Held while a deleted record's
+   * card tears apart, so its gap only closes once the halves are gone.
    */
   function renderPressings() {
+    if (tearingCards) {
+      return;
+    }
     var pressing = wallet.pressing();
     var records = pressedRecords(pressing);
     els.pressingsEmpty.hidden = records.length > 0;
@@ -3544,6 +3748,68 @@ window.MusicHub = window.MusicHub || {};
     card.onto.focus({ preventScroll: true });
   }
 
+  /** Asks, in the app's confirm dialog, before the pressed record `id` is deleted. */
+  function confirmDelete(id) {
+    var record = findPressing(id);
+    if (!record || pressBusy || ontoBusy) {
+      return;
+    }
+    MusicHub.confirmDialog.open({
+      title: 'Delete ' + record.name + '?',
+      text: 'The record is gone for good: the parts and coins it was pressed from aren’t given back, '
+        + 'and this can’t be undone.',
+      action: 'Delete',
+    }).then(function (confirmed) {
+      if (confirmed === true) {
+        deletePressing(id);
+      }
+    });
+  }
+
+  /**
+   * Deletes the pressed record `id` from Your pressings - stored straight
+   * away, so leaving mid-tear loses nothing - and tears its card in two, as
+   * the Collection tears a removed vinyl (tear.js). Lying in the press, it
+   * leaves the mold; loaded into it, the mold falls back to the new vinyl
+   * (cleanEditing).
+   */
+  function deletePressing(id) {
+    if (pressBusy || ontoBusy) {
+      return;
+    }
+    var record = findPressing(id);
+    if (!record) {
+      return;
+    }
+    if (naming) {
+      finishNaming(true);
+    }
+    if (pressed && pressed.id === id) {
+      endPress();
+    }
+    var card = cards[id];
+    var torn = card && card.node.isConnected && MusicHub.tear
+      ? MusicHub.tear.apart(card.node) : Promise.resolve();
+    tearingCards += 1;
+    var done = wallet.updatePressing(function (pressing) {
+      var index = pressing.pressings.findIndex(function (stored) {
+        return stored.id === id;
+      });
+      if (index === -1) {
+        return false;
+      }
+      pressing.pressings.splice(index, 1);
+      return true;
+    });
+    status(done ? record.name + ' deleted' : 'That record isn’t in Your pressings any more');
+    torn.catch(function (err) {
+      console.warn('Could not tear up the record', err);
+    }).then(function () {
+      tearingCards -= 1;
+      renderPressings();
+    });
+  }
+
   /* --------------------------------------------- adding to a pressed one */
 
   /**
@@ -3555,6 +3821,7 @@ window.MusicHub = window.MusicHub || {};
     if (pressBusy || trading) {
       return;
     }
+    settlePress();
     var record = findPressing(id);
     if (!record) {
       return;
@@ -3645,6 +3912,10 @@ window.MusicHub = window.MusicHub || {};
     var button = event.target.closest('button');
     if (button && button.dataset.action === 'onto') {
       pressOntoAlbum(id);
+      return;
+    }
+    if (button && button.dataset.action === 'delete') {
+      confirmDelete(id);
       return;
     }
     loadRecord(id);
@@ -3747,18 +4018,25 @@ window.MusicHub = window.MusicHub || {};
       openRecipe(!els.recipeSection.classList.contains('recipe--open'));
     });
 
-    // The press dialog: Escape, the X and a click outside do nothing while
-    // it plays; afterwards they keep the record for later.
-    els.pressDialog.addEventListener('cancel', function (event) {
-      event.preventDefault();
-      keepForLater();
+    // The press on the mold: the mold and the recipe wait while it plays;
+    // afterwards, used again, they keep the record for later first.
+    [els.mold, els.recipeSection].forEach(function (node) {
+      ['pointerdown', 'keydown', 'click'].forEach(function (type) {
+        node.addEventListener(type, function (event) {
+          if ((type === 'keydown' && /^(Tab|Shift|Control|Alt|Meta)$/.test(event.key))
+            || event.target.closest('.recipe__toggle')) {
+            return;
+          }
+          if (pressBusy) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          } else if (type !== 'click') {
+            settlePress();
+          }
+        }, true);
+      });
     });
     els.pressKeep.addEventListener('click', keepForLater);
-    // Closed some other way (a browser's own Escape handling): kept for
-    // later all the same.
-    els.pressDialog.addEventListener('close', function () {
-      pressed = null;
-    });
     els.pressOnto.addEventListener('click', pressResultOnto);
     // The onto dialog: nothing closes it while the cover drops.
     els.ontoDialog.addEventListener('cancel', function (event) {
@@ -3825,6 +4103,12 @@ window.MusicHub = window.MusicHub || {};
       }
     });
     document.addEventListener('keydown', function (event) {
+      // Escape keeps the record out of the press for later.
+      if (event.key === 'Escape' && pressed && !pressBusy && !event.defaultPrevented
+        && !document.querySelector('dialog[open]')) {
+        keepForLater();
+        return;
+      }
       if (event.key === 'Escape' && trade && !trading && !event.defaultPrevented) {
         if (document.querySelector('dialog[open]')) {
           return;
@@ -3875,13 +4159,12 @@ window.MusicHub = window.MusicHub || {};
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
       ['moldTitle', 'mold-title'], ['pressLabel', 'press-label'],
       ['pressingsList', 'pressings-list'],
-      ['pressDialog', 'press-dialog'], ['pressClose', 'press-close'], ['pressStage', 'press-stage'],
       ['pressMelt', 'press-melt'], ['pressDisc', 'press-disc'], ['pressRecord', 'press-record'], ['pressHeat', 'press-heat'],
-      ['pressSheen', 'press-sheen'], ['pressFlash', 'press-flash'], ['pressFlashPath', 'press-flash-path'],
+      ['pressSheen', 'press-sheen'], ['pressFlash', 'press-flash'], ['pressFlashRing', 'press-flash-ring'],
+      ['pressKerf', 'press-kerf'],
       ['pressPuck', 'press-puck'], ['pressBlade', 'press-blade'], ['pressGlow', 'press-glow'], ['pressPlate', 'press-plate'],
       ['pressSteamLeft', 'press-steam-left'], ['pressSteamRight', 'press-steam-right'], ['pressNeedle', 'press-needle'],
-      ['pressResult', 'press-result'], ['pressEyebrow', 'press-eyebrow'], ['pressName', 'press-name'],
-      ['pressMeta', 'press-meta'], ['pressKeep', 'press-keep'], ['pressOnto', 'press-onto'],
+      ['pressResult', 'press-result'], ['pressKeep', 'press-keep'], ['pressOnto', 'press-onto'],
       ['ontoDialog', 'onto-dialog'], ['ontoClose', 'onto-close'], ['ontoRecord', 'onto-record'],
       ['ontoCover', 'onto-cover'], ['ontoFlash', 'onto-flash'], ['ontoResult', 'onto-result'],
       ['ontoName', 'onto-name'], ['ontoAlbum', 'onto-album'], ['ontoCollection', 'onto-collection'],

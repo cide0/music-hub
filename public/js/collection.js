@@ -3287,11 +3287,15 @@ window.MusicHub = window.MusicHub || {};
         : { key: key, dir: 'desc' };
       render();
     });
-    // /collection?filter=custom (the Pressing page's links) or =exclusive
-    // opens on that filter - All when there's none of them.
-    var asked = new URLSearchParams(window.location.search).get('filter');
-    if (asked && Object.prototype.hasOwnProperty.call(FILTERS, asked)) {
-      activeFilter = asked;
+    // The page always opens on All - only the user switches the filter. An
+    // old link's ?filter= (kept in the history and the address bar's
+    // suggestions) is dropped from the address.
+    var params = new URLSearchParams(window.location.search);
+    if (params.has('filter')) {
+      params.delete('filter');
+      var rest = params.toString();
+      window.history.replaceState(window.history.state, '',
+        window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
     }
     render();
   });

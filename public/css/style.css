@@ -8025,6 +8025,7 @@ button.turntable__power:focus-visible {
   position: absolute;
   inset: 4.5%;
   border-radius: 50%;
+  transition: opacity 0.3s ease;
 }
 
 .mold__record .vinyl {
@@ -8176,6 +8177,11 @@ button.turntable__power:focus-visible {
   gap: 0.5rem;
 }
 
+/* A record out of the press on the mold: the result in its place. */
+.press[hidden] {
+  display: none;
+}
+
 .mold__tools {
   display: flex;
   align-items: center;
@@ -8212,6 +8218,12 @@ button.turntable__power:focus-visible {
 .press__button .price .coin {
   width: 20px;
   height: 20px;
+}
+
+/* Greyed out (nothing new in the mold, mid-press...): its price - coin and
+   number - goes grey too. */
+.press__button:disabled .price {
+  filter: grayscale(1);
 }
 
 .press--short .press__button {
@@ -8779,15 +8791,15 @@ button.turntable__power:focus-visible {
 
 /* A little bigger under the mouse (not while a part is being dragged). */
 @media (hover: hover) {
-  .part-tile:hover {
+  .part-tile:not(.part-tile--out):hover {
     border-color: var(--color-accent);
   }
 
-  :root:not(.is-dragging-part) .part-tile:hover {
+  :root:not(.is-dragging-part) .part-tile:not(.part-tile--out):hover {
     scale: 1.05;
   }
 
-  .part-tile--shard:hover {
+  .part-tile--shard:not(.part-tile--out):hover {
     border-color: var(--item-shard-gold);
   }
 }
@@ -8862,7 +8874,7 @@ button.turntable__power:focus-visible {
   color: var(--color-black);
 }
 
-/* All its copies in the mold (or, trading up, in the slots). */
+/* All its copies in the mold (or, trading up, in the slots): not clickable. */
 .part-tile--out {
   opacity: 0.45;
   filter: grayscale(0.8);
@@ -9414,7 +9426,32 @@ button.turntable__power:focus-visible {
   padding: 0.25rem 0.875rem;
 }
 
-/* ---- The record press: a dialog like the Mystery Vinyl's unboxing. */
+/* Delete: a round icon button with just its X, in the card's top-right
+   corner (the name keeps clear of it). */
+.pressing-card__delete {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: var(--color-surface);
+}
+
+.pressing-card__delete svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pressing-card__title {
+  padding-right: 2.5rem;
+}
+
+/* ---- Press onto an album's dialog, like the Mystery Vinyl's unboxing. */
 .press-dialog {
   --record-glow: var(--color-accent);
   --record-accent: var(--color-accent);
@@ -9447,26 +9484,62 @@ button.turntable__power:focus-visible {
   background-color: var(--color-purple-800);
 }
 
-/* Greyed out until the record is out of the press. */
+/* Greyed out until the cover has landed. */
 .press-dialog .wheel__close:disabled {
   opacity: 0.4;
   filter: grayscale(1);
 }
 
-.press-stage {
-  position: relative;
-  height: calc(var(--press-size) + 110px);
-  overflow: hidden;
+/* The press's steam puffs out past the screen's sides on phones: no
+   scrolling sideways for them. */
+body:has(.pressing) {
+  overflow-x: clip;
 }
 
-/* The press bed: the record at its middle, everything else stacked over it. */
+/* ---- The record press, played on the mold itself (pressing.js): over
+   the record's place from the press until the record is kept or pressed
+   onto an album, the mold's own record, outline and hint waiting under
+   it; above the columns beside it, for the plate and the steam. */
+.mold__press {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mold--pressing {
+  z-index: 2;
+}
+
+.mold--pressing .mold__press {
+  visibility: visible;
+}
+
+.mold--pressing .mold__record,
+.mold--pressing .mold__overlay,
+.mold--pressing .mold__hint {
+  opacity: 0;
+  transition: none;
+}
+
+/* Out of the press: the bed glows in the record's colour. */
+.mold--pressed {
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    inset 0 6px 22px color-mix(in srgb, var(--color-black) 80%, transparent),
+    0 0 40px color-mix(in srgb, var(--record-glow, var(--color-accent)) 35%, transparent);
+}
+
+/* The press bed: the record's place, everything else stacked over it. */
 .press-machine {
   position: absolute;
-  top: 54px;
-  left: 50%;
-  width: var(--press-size);
-  height: var(--press-size);
-  translate: -50% 0;
+  inset: 4.5%;
+  /* The camera for the plate and its ram (pressing.js's CAMERA has the
+     same numbers): 1200px above the mold, looking straight down from
+     1600px in front of it (towards the bottom of the page). Nothing flat
+     on the mold has depth, so only the press shows it. */
+  perspective: 1200px;
+  perspective-origin: 50% calc(50% + 1600px);
 }
 
 .press-machine > * {
@@ -9475,10 +9548,10 @@ button.turntable__power:focus-visible {
   left: 50%;
 }
 
-/* The lower die: a steel ring round where the record lies. */
+/* The lower die: the mold's bed, bare while the parts melt. */
 .press-machine__bed {
-  width: 118%;
-  height: 118%;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   background:
     radial-gradient(circle, var(--color-black) 0 83%, transparent 84%),
@@ -9539,11 +9612,11 @@ button.turntable__power:focus-visible {
   inset: 0;
 }
 
-.press-stage--done .press-machine__record .vinyl__disc {
+.mold--pressed .press-machine__record .vinyl__disc {
   animation-play-state: running;
   box-shadow:
     0 6px 18px color-mix(in srgb, var(--color-black) 55%, transparent),
-    0 0 36px color-mix(in srgb, var(--record-glow) 55%, transparent);
+    0 0 36px color-mix(in srgb, var(--record-glow, var(--color-accent)) 55%, transparent);
 }
 
 .press-machine__heat {
@@ -9574,9 +9647,33 @@ button.turntable__power:focus-visible {
   transform: translate(-50%, -50%);
 }
 
-.press-machine__flash path {
+.press-machine__flash-piece {
   fill: var(--press-hot);
+}
+
+.press-machine__flash {
   filter: drop-shadow(0 0 3px var(--press-hot-bright));
+}
+
+/* The cut line the knife leaves along the record's edge, drawn behind it. */
+.press-machine__kerf {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-black) 85%, transparent);
+  stroke-width: 0.9;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+/* A hot spark flicking off the knife. */
+.press-machine__spark {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  opacity: 0;
+  background: var(--press-hot-bright);
+  box-shadow: 0 0 6px var(--press-hot), 0 0 2px var(--press-hot-bright);
+  pointer-events: none;
 }
 
 /* The hot puck the parts melt into. */
@@ -9593,25 +9690,54 @@ button.turntable__power:focus-visible {
   transform: translate(-50%, -50%) scale(0.1);
 }
 
-/* The trimming blade, going once round the rim. */
+/* The trimming arm: it turns once round on the spindle in the middle,
+   its knife riding on the record's edge (the box is the record's size,
+   so its top edge is the record's rim). */
 .press-machine__blade {
-  width: 124%;
-  height: 124%;
+  width: 100%;
+  height: 100%;
   opacity: 0;
   transform: translate(-50%, -50%);
+  filter: drop-shadow(0 4px 6px color-mix(in srgb, var(--color-black) 60%, transparent));
 }
 
-.press-machine__blade span {
+.press-machine__blade > span {
   position: absolute;
-  top: -2%;
   left: 50%;
-  width: 12px;
-  height: 26px;
-  border-radius: 2px 2px 6px 6px;
-  background: linear-gradient(90deg, var(--press-steel-dark), var(--press-steel-light) 55%, var(--press-steel));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--press-steel-light) 60%, transparent);
-  clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
+}
+
+.press-machine__arm {
+  top: 2%;
+  width: 5%;
+  height: 48%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--press-steel-dark), var(--press-steel-light) 45%, var(--press-steel) 70%,
+    var(--press-steel-dark));
   translate: -50% 0;
+}
+
+/* The knife: a steel blade along the rim, its point leading
+   (clockwise), its edge glowing where it cuts the hot vinyl. */
+.press-machine__knife {
+  top: 0;
+  width: 20%;
+  height: 7%;
+  background:
+    linear-gradient(180deg, transparent 44%, var(--press-hot-bright) 47% 53%, transparent 56%),
+    linear-gradient(180deg, var(--press-steel-light), var(--press-steel) 45%, var(--press-steel-dark));
+  clip-path: polygon(0 22%, 62% 0, 100% 50%, 62% 100%, 0 78%);
+  translate: -50% -50%;
+}
+
+.press-machine__spindle {
+  top: 50%;
+  width: 11%;
+  aspect-ratio: 1;
+  border: 2px solid var(--press-steel-dark);
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: radial-gradient(circle at 38% 32%, var(--press-steel-light), var(--press-steel) 55%, var(--press-steel-dark));
+  translate: -50% -50%;
 }
 
 /* The heat glowing out from under the plate while it presses. */
@@ -9627,8 +9753,8 @@ button.turntable__power:focus-visible {
   pointer-events: none;
 }
 
-/* The steel press plate, the app's vinyl logo engraved in it - waiting
-   above the dialog until it drops. */
+/* The steel press plate, two rings machined round its ram - out of
+   sight until it drops onto the mold. */
 .press-machine__plate {
   width: 116%;
   height: 116%;
@@ -9640,10 +9766,136 @@ button.turntable__power:focus-visible {
     repeating-radial-gradient(circle, var(--press-steel) 0 2px, color-mix(in srgb, var(--press-steel) 85%, var(--press-steel-dark)) 2px 3px),
     var(--press-steel);
   box-shadow:
-    0 12px 28px color-mix(in srgb, var(--color-black) 75%, transparent),
+    0 18px 30px color-mix(in srgb, var(--color-black) 75%, transparent),
     inset 0 2px 0 var(--press-steel-light),
     inset 0 -3px 6px var(--press-steel-dark);
-  transform: translate(-50%, -50%) translateY(calc(var(--press-size) * -1.7));
+  /* Hidden by visibility, not opacity: an element whose opacity is or
+     may be animated is drawn flat, its parts losing their depth. */
+  visibility: hidden;
+  /* Its face is at the height it's moved to (translateZ), its parts
+     above and below it in the same 3D space. */
+  transform: translate(-50%, -50%) translateZ(600px);
+  transform-style: preserve-3d;
+}
+
+/* The plate's underside, 8px below its face: its thickness shows as the
+   band at its near (lower) edge. */
+.press-machine__plate-base {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--press-steel-dark), var(--press-steel) 20%, var(--press-steel-light) 40%,
+    var(--press-steel) 62%, var(--press-steel-dark));
+  transform: translateZ(-8px);
+}
+
+/* The steam vents: two holes bored into the plate's rim, left and right,
+   a faint heat glowing deep inside. At 4.3% / 95.7% of the plate, which
+   is -3% / 103% of the mold - where the steam jets start. */
+.press-machine__vent {
+  position: absolute;
+  top: 50%;
+  width: 6.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--press-hot) 45%, var(--color-black)) 0 22%,
+    var(--color-black) 48%, var(--press-steel-dark) 62%, var(--press-steel) 74%, var(--press-steel-light) 86%,
+    var(--press-steel) 100%);
+  box-shadow:
+    inset 0 0 3px color-mix(in srgb, var(--color-black) 80%, transparent),
+    0 1px 0 var(--press-steel-light);
+  translate: -50% -50%;
+  /* A hair above the face it's bored into, so the two never flicker. */
+  transform: translateZ(0.3px);
+}
+
+.press-machine__vent--left {
+  left: 4.3%;
+}
+
+.press-machine__vent--right {
+  left: 95.7%;
+}
+
+/* The hydraulic ram the plate hangs from, in the plate's 3D space: a
+   wide flange on the plate (16px tall, its top face lit) and the polished
+   rod standing on it, 420px up - out of the top of the page from where
+   the camera is. A round part is a disc at its height; an upright side is
+   a strip standing up through the middle (rotateX), which the camera sees
+   as the part's side, widening as it rises. */
+.press-machine__ram {
+  --ram-steel: linear-gradient(90deg, var(--press-steel-dark), var(--press-steel) 16%, var(--press-steel-light) 36%,
+    var(--press-steel) 58%, var(--press-steel-dark) 86%, color-mix(in srgb, var(--press-steel-dark) 70%, var(--color-black)));
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.press-machine__ram > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+/* A disc, centred, at its height. */
+.press-machine__ram-shadow,
+.press-machine__flange-bottom,
+.press-machine__flange-top,
+.press-machine__rod-foot {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+/* An upright side, standing up from its top edge at the middle. */
+.press-machine__flange-side,
+.press-machine__rod {
+  translate: -50% 0;
+  transform-origin: 50% 0;
+}
+
+/* Where it stands: a soft shadow on the plate round the flange. */
+.press-machine__ram-shadow {
+  width: 58%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-black) 55%, transparent),
+    color-mix(in srgb, var(--color-black) 22%, transparent) 70%, transparent);
+  transform: translateZ(0.3px);
+}
+
+.press-machine__flange-bottom {
+  width: 38%;
+  background: var(--ram-steel);
+  transform: translateZ(0.6px);
+}
+
+.press-machine__flange-side {
+  width: 38%;
+  height: 15.4px;
+  background: var(--ram-steel);
+  transform: translateZ(0.6px) rotateX(90deg);
+}
+
+.press-machine__flange-top {
+  width: 38%;
+  background: radial-gradient(circle at 40% 38%, var(--press-steel-light), var(--press-steel) 60%,
+    color-mix(in srgb, var(--press-steel) 70%, var(--press-steel-dark)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--press-steel-dark) 60%, transparent);
+  transform: translateZ(16px);
+}
+
+.press-machine__rod {
+  width: 22%;
+  height: 420px;
+  background: var(--ram-steel);
+  transform: translateZ(16px) rotateX(90deg);
+}
+
+.press-machine__rod-foot {
+  width: 22%;
+  background: var(--ram-steel);
+  box-shadow: 0 0 3px color-mix(in srgb, var(--color-black) 60%, transparent);
+  transform: translateZ(16.6px);
 }
 
 .press-machine__logo {
@@ -9664,22 +9916,18 @@ button.turntable__power:focus-visible {
   stroke-width: 1.2;
 }
 
-.press-machine__engrave--fill {
-  fill: var(--press-steel-dark);
-}
-
-/* The steam jets at both sides of the plate. */
+/* The steam jets, out of the plate's two vents. */
 .press-machine__steam {
   width: 0;
   height: 0;
 }
 
 .press-machine__steam--left {
-  left: -4%;
+  left: -3%;
 }
 
 .press-machine__steam--right {
-  left: 104%;
+  left: 103%;
 }
 
 .press-machine__puff {
@@ -9694,13 +9942,28 @@ button.turntable__power:focus-visible {
   pointer-events: none;
 }
 
-/* The pressure gauge beside the press. */
+/* The pressure gauge in the mold's corner, outside its round bed - only
+   while the record is in the press. */
 .press-gauge {
   position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 72px;
-  height: 72px;
+  right: 0;
+  bottom: 0;
+  width: clamp(44px, 15%, 72px);
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.mold--pressing .press-gauge {
+  opacity: 1;
+  transform: none;
+}
+
+.mold--pressed .press-gauge {
+  opacity: 0;
+  transform: scale(0.6);
 }
 
 .press-gauge__rim {
@@ -9737,7 +10000,24 @@ button.turntable__power:focus-visible {
   fill: var(--press-gauge-ink);
 }
 
-/* The result: like the unboxing's. */
+/* What's next, under the mold in place of its tools. */
+.mold-result {
+  text-align: center;
+  animation: reveal-in 0.4s ease-out;
+}
+
+.mold-result[hidden] {
+  display: none;
+}
+
+.mold-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* The onto dialog's result: like the unboxing's. */
 .press-result {
   position: relative;
   padding: 0 1.25rem 1.25rem;
@@ -9762,7 +10042,7 @@ button.turntable__power:focus-visible {
 }
 
 /* With reduced motion the result just fades in over the still record. */
-.press-stage--still .press-machine__record {
+.mold--press-still .press-machine__record {
   animation: press-fade 0.3s ease-out;
 }
 
@@ -9771,7 +10051,7 @@ button.turntable__power:focus-visible {
   to { opacity: 1; }
 }
 
-/* A pressed record flying to the Your pressings tab (Keep for later), or
+/* A pressed record flying out of the mold to the Your pressings tab (Keep for later), or
    a custom one leaving the Collection for the navbar's Pressing tab. */
 .press-flyer {
   position: fixed;
@@ -10097,6 +10377,15 @@ button.turntable__power:focus-visible {
     flex: 1 1 100%;
     min-height: 44px;
   }
+
+  .pressing-card__delete {
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 
 @media (min-width: 901px) {
@@ -10105,8 +10394,9 @@ button.turntable__power:focus-visible {
   }
 }
 
-/* The press dialog fills a phone's width, the press and its gauge scaled
-   to fit; the round X keeps to its corner. */
+/* The onto dialog fills a phone's width, the record scaled to fit; the
+   round X keeps to its corner. Under the mold, the result's buttons take
+   the full width. */
 @media (max-width: 480px) {
   .press-dialog {
     --press-size: 168px;
@@ -10121,15 +10411,12 @@ button.turntable__power:focus-visible {
     height: 44px;
   }
 
-  .press-gauge {
-    right: 8px;
-    bottom: 8px;
-    width: 58px;
-    height: 58px;
-  }
-
   .press-result {
     padding: 0 1rem 1rem;
+  }
+
+  .mold-result__actions .button {
+    flex: 1 1 100%;
   }
 
   .press-dialog .unbox__actions .button {
@@ -10137,18 +10424,16 @@ button.turntable__power:focus-visible {
   }
 }
 
-/* A short landscape phone: the press a size smaller, so the dialog fits its height. */
+/* A short landscape phone: the record a size smaller, so the dialog fits its height. */
 @media (max-height: 480px) {
   .press-dialog {
     --press-size: 132px;
   }
 
-  .press-stage,
   .onto-stage {
     height: calc(var(--press-size) + 72px);
   }
 
-  .press-machine,
   .onto-stage__record {
     top: 36px;
   }
@@ -10159,7 +10444,7 @@ button.turntable__power:focus-visible {
   }
 }
 
-/* Landscape on a phone: even so, the press and its result don't fit one
+/* Landscape on a phone: even so, the record and its result don't fit one
    above the other, so they sit side by side (the result's space is held
    from the start, so nothing moves when it shows). */
 @media (max-height: 480px) and (min-width: 600px) {
@@ -10193,7 +10478,8 @@ button.turntable__power:focus-visible {
   .trade__ring,
   .panel-tabs__tab--pop,
   .pressing-card--highlight,
-  .press-result:not([hidden]) {
+  .press-result:not([hidden]),
+  .mold-result {
     animation: none;
   }
 }

@@ -250,9 +250,9 @@ While editing, a click on the heading renames the record straight away, Clear ta
 About 4.5 seconds, modelled on a real record press, where a hot puck of vinyl is squashed between two stampers by steam and then trimmed. It plays over the mold in a dialog like the Mystery Vinyl's unboxing, one size throughout, with the Wheel of Fortune's round X greyed out until it ends.
 
 1. **The puck (0.6 s):** every part in the mold slides in towards the centre and melts into a glowing orange puck, with a rising hum.
-2. **The stamp (0.8 s):** a heavy steel press plate (the app's vinyl logo engraved on it) drops from the top and slams onto the puck: a deep thud, the dialog shakes about 3px, white steam jets hiss out at both sides.
+2. **The stamp (0.8 s):** a heavy round steel press plate, hanging from the polished steel rod of a hydraulic ram (the rod standing on a flange in the plate's middle), comes down from the top of the page (out from under the navbar), shrinking onto the puck. Plate and ram are real 3D under one camera, looking straight down from a little in front of the press: round parts stay circles, their thickness shows at their near edge, and the rod rises up the page, widening towards the camera. The plate slams onto the puck: a deep thud, the dialog shakes about 3px, white steam jets hiss out of the two vents bored into the plate's rim, left and right.
 3. **Pressure (0.8 s):** a gauge beside the press sweeps up to the red; the glow under the plate pulses.
-4. **Lift and trim (1 s):** the plate lifts away and shows the finished record, still glowing hot, with a ragged ring of excess vinyl (the flash) round its edge. A trimming blade circles once with a whirr and the flash ring drops off and falls away.
+4. **Lift and trim (1 s):** the ram pulls the plate back up out of the top of the page and shows the finished record, still glowing hot, with a ragged ring of excess vinyl (the flash) round its edge. A trimming arm turning on the centre spindle goes once round with a whirr, its knife riding on the record's edge: behind it the flash comes loose piece by piece, a dark cut line runs along the edge and hot sparks flick off; then the loose ring drops off and falls away.
 5. **Cool (0.7 s):** the orange heat fades into the record's real colours, a bright ping, and the sheen sweeps across.
 6. **Result:** the record spinning slowly, its name, "Added to your pressings", and two buttons: **Press onto an album** (primary, opens the album picker straight away) and **Keep for later** (closes; the record flies to the Your pressings tab, whose count goes up).
 
@@ -288,7 +288,7 @@ With reduced motion the press plays only its final ping and the trade-up only it
 - **Press onto album** (primary): opens the shared album picker (`MusicHub.unbox.pickAlbum`, the album history newest first, searchable) with the hint "Your \<name> is pressed for one of the albums in your album history - its cover goes on the sleeve and the record's label." An empty history points to Albums, as in the Store.
 - **Rename:** none on the card - loaded into the mold, a click on its heading renames it. Only here: once a record is on an album its name is fixed, and the Collection offers no rename. Removed from the Collection, it can be renamed in Your pressings again.
 
-When there is none: "Nothing pressed yet." A line at the end links the ones already on albums: "5 custom vinyls in your collection" → `/collection?filter=custom`.
+When there is none: "Nothing pressed yet." A line at the end links the ones already on albums: "5 custom vinyls in your collection" → `/collection` (which opens on All).
 
 **Pressing onto an album:** once an album is picked, the album's cover drops onto the record's blank label with a thunk and a short flash, then "Added to collection" and a **View collection** button (to the Custom filter). The record leaves Your pressings and joins `store.vinyls` like an unboxed record, with the album as its `album`.
 
@@ -298,7 +298,7 @@ The same flow starts from the press animation's result ("Press onto an album"). 
 
 ## Collection changes
 
-- **Filter:** the toolbar's filter group becomes **All / Exclusives / Custom**. Custom shows only pressed custom records; it is disabled while there are none (falling back to All, like Exclusives), and the search applies within it ("No custom vinyls match "…"."). `/collection?filter=custom` opens the page on it.
+- **Filter:** the toolbar's filter group becomes **All / Exclusives / Custom**. Custom shows only pressed custom records; it is disabled while there are none (falling back to All, like Exclusives), and the search applies within it ("No custom vinyls match "…"."). The page always opens on All; only the user switches the filter.
 - **Card:** the same release card, with the record drawn from its recipe. It looks and behaves like any other album card: the style tag in the cover's corner shows only the name the user gave the record, with no frame or stamp of its own. Removing it sends the record back to Your pressings instead of destroying it.
 - **Search** matches a custom record's name, the word "custom" and the names of its parts ("marble" finds a custom with a Marble pattern or a marble shard).
 - **Count:** custom records are not catalog formats, so they don't count towards "12 of 12,287 collected" (the catalog's size with the new colours), and the count doesn't mention them.
