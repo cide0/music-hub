@@ -846,20 +846,24 @@ window.MusicHub = window.MusicHub || {};
     }
 
     // Hairlines: thin threads of the colours, lighter and darker, along
-    // the same folds.
+    // the same folds - some alone, some running in twos and threes.
     var threads = svgNode('g', {}, { fill: 'none', strokeLinecap: 'round' });
-    for (var t = 0; t < 10; t++) {
+    for (var t = 0; t < 16; t++) {
       var at = between(random, -60, 260);
-      var points = edge(at, at, 0);
-      var d = 'M' + xy(points[0]);
-      for (var p = 1; p < points.length - 1; p++) {
-        d += ' Q' + xy(points[p]) + ' ' + xy({ x: (points[p].x + points[p + 1].x) / 2, y: (points[p].y + points[p + 1].y) / 2 });
-      }
       var shade = veins[t % veins.length];
-      threads.appendChild(svgNode('path', { d: d, 'stroke-width': between(random, 0.5, 1.3).toFixed(2) }, {
-        stroke: t % 2 ? lighter(shade, 35) : darker(shade, 30),
-        opacity: between(random, 0.45, 0.8).toFixed(2),
-      }));
+      var stroke = t % 2 ? lighter(shade, 35) : darker(shade, 30);
+      var strands = random() < 0.45 ? 1 + Math.floor(between(random, 1, 3)) : 1;
+      for (var n = 0; n < strands; n++) {
+        var points = edge(at + n * between(random, 2, 4.5), at, 0);
+        var d = 'M' + xy(points[0]);
+        for (var p = 1; p < points.length - 1; p++) {
+          d += ' Q' + xy(points[p]) + ' ' + xy({ x: (points[p].x + points[p + 1].x) / 2, y: (points[p].y + points[p + 1].y) / 2 });
+        }
+        threads.appendChild(svgNode('path', { d: d, 'stroke-width': between(random, 0.4, n ? 0.9 : 1.3).toFixed(2) }, {
+          stroke: stroke,
+          opacity: between(random, 0.45, 0.8).toFixed(2),
+        }));
+      }
     }
     group.appendChild(threads);
     svg.appendChild(group);
