@@ -65,7 +65,7 @@ There is no database, so everything the app saves is stored in your browser. On 
   - **Press onto an album** (straight after pressing, or later from Your pressings): pick an album from your album history, its cover drops onto the record's label, and the record joins your Collection as a custom vinyl.
   - Click a record in Your pressings to load it back into the mold: what's on it is locked, but you can add more parts and **Press again** (500 coins) to update it.
   - The **X** on a record in Your pressings deletes it for good, after asking: the parts and coins it was pressed from aren't given back.
-  - **Trade up:** five spare bases, patterns or effects (copies beyond the first of each, not counting the mold's) turn into one random shard. Shards can't be traded up; you can hold several copies of the same one.
+  - **Trade up:** five spare bases, patterns or effects (copies beyond the first of each, not counting the mold's) turn into one random shard, which flies to the Parts shelf tab - the trade-up stays open for the next one. Shards can't be traded up; you can hold several copies of the same one.
 - **Settings:** Export and import your data, choose the Concerts page's cities, manage the Google login and Drive sync, set your Gallery folder, Spotify playlists and Discogs username, and turn the sound effects on or off (and, while an album plays on the record player, the coin and item sounds on their own).
 - **External tools:** The navbar also links to some other Spotify tools I like to use (including my own [Spotify Video Matcher](https://github.com/cide0/spotify-video-matcher)).
 

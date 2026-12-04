@@ -3437,7 +3437,8 @@ window.MusicHub = window.MusicHub || {};
   /**
    * Trade up: the five copies leave and a random shard arrives in one
    * `store` write, then the five spin together into a glowing ball in the
-   * middle slot, it bursts into the new item, and that drops onto its tile.
+   * middle slot, it bursts into the new item, and that flies to the Parts
+   * shelf tab - the trade-up stays open, on the same tab, for the next one.
    */
   function tradeUp() {
     if (!trade || trading || trade.slots.length < TRADE_SIZE) {
@@ -3485,31 +3486,16 @@ window.MusicHub = window.MusicHub || {};
     var item = parts.item(result);
     status('Traded up for ' + item.name + ', a shard');
     playTrade(slots, result).then(function (cardRect) {
-      trading = false;
-      trade = null;
-      els.trade.hidden = true;
-      els.shelfTabs.hidden = false;
-      els.toolbar.hidden = false;
-      els.panelShelf.classList.remove('shelf--trading');
       els.stage.querySelectorAll('.trade__fx').forEach(function (node) {
         node.remove();
       });
-      // The new item's tile, on its tab, in view.
-      category = item.kind;
-      query = '';
-      els.search.value = '';
-      els.searchClear.hidden = true;
+      trading = false;
+      // Ready for the next one straight away: the slots empty, the spares counted again.
       renderAll();
-      var tile = tiles[result] && tiles[result].node;
-      if (tile && tile.isConnected) {
-        tile.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      if (trade && !els.tradeAuto.disabled) {
+        els.tradeAuto.focus({ preventScroll: true });
       }
-      return dropOnTile(result, cardRect);
-    }).then(function () {
-      var tile = tiles[result] && tiles[result].node;
-      if (tile && tile.isConnected) {
-        tile.focus({ preventScroll: true });
-      }
+      return flyToShelfTab(result, cardRect);
     });
   }
 
@@ -3644,42 +3630,35 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** The new item's card dropping from where it burst (`from`, a rect) onto its tile, which hops. */
-  function dropOnTile(id, from) {
-    var tile = tiles[id] && tiles[id].node;
-    function hop() {
-      if (tile && tile.isConnected && !reducedMotion()) {
-        tile.classList.remove('part-tile--arrived');
-        void tile.offsetWidth;
-        tile.classList.add('part-tile--arrived');
-      }
-    }
-    if (!from || !tile || !tile.isConnected || reducedMotion() || !document.body.animate) {
-      hop();
+  /**
+   * The new item's card flying from where it burst (`from`, a rect) to the
+   * Parts shelf tab's name, shrinking away into it; the tab hops.
+   */
+  function flyToShelfTab(id, from) {
+    var tab = els.tabShelf;
+    if (!from || reducedMotion() || !document.body.animate) {
+      pop(tab, 'panel-tabs__tab--pop');
       return Promise.resolve();
     }
-    // The trade-up has closed: the card flies over the page, once the tile has scrolled into view.
     var flyer = resultCard(id);
     flyer.classList.remove('trade__fx');
     flyer.classList.add('trade__flyer');
     flyer.style.left = (from.left + from.width / 2) + 'px';
     flyer.style.top = (from.top + from.height / 2) + 'px';
     document.body.appendChild(flyer);
-    return wait(320).then(function () {
-      var to = tile.querySelector('.part-tile__preview').getBoundingClientRect();
-      var dx = to.left + to.width / 2 - (from.left + from.width / 2);
-      var dy = to.top + to.height / 2 - (from.top + from.height / 2);
-      var scale = to.width / Math.max(1, from.width);
-      return new Promise(function (resolve) {
-        flyer.animate([
-          { transform: 'translate(-50%, -50%)', opacity: 1 },
-          { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(' + scale.toFixed(3) + ')', opacity: 0.85 },
-        ], { duration: 560, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }).onfinish = function () {
-          flyer.remove();
-          hop();
-          resolve();
-        };
-      });
+    var to = tab.getBoundingClientRect();
+    var dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    var dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    var scale = 28 / Math.max(1, from.width);
+    return new Promise(function (resolve) {
+      flyer.animate([
+        { transform: 'translate(-50%, -50%)', opacity: 1 },
+        { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(' + scale.toFixed(3) + ')', opacity: 0.6 },
+      ], { duration: 620, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' }).onfinish = function () {
+        flyer.remove();
+        pop(tab, 'panel-tabs__tab--pop');
+        resolve();
+      };
     });
   }
 
