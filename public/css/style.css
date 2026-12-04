@@ -11170,38 +11170,6 @@ button.turntable__power:focus-visible {
   }
 }
 
-/* A custom record (pressed on the Pressing page): its own frame - the
-   accent purple, dashed like a stamped edge - so it reads apart from the
-   wheel exclusives' gold, and a small "Custom" stamp beside its name. */
-.vinyl-card--custom,
-.vinyl-card--custom.release-card--playing {
-  border: 2px dashed var(--color-accent);
-}
-
-.vinyl-card__style--custom {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding-right: 0.3125rem;
-}
-
-.vinyl-card__style--custom .vinyl-card__style-name {
-  min-width: 0;
-}
-
-.vinyl-card__stamp {
-  flex: none;
-  padding: 0 0.3125rem;
-  border: 1px dashed currentColor;
-  border-radius: 4px;
-  color: var(--color-purple-100);
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.5;
-  rotate: -4deg;
-}
-
 /* Filters the collection as you type. Sized like .release-search. */
 .collection-search {
   width: 330px;

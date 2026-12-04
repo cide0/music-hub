@@ -416,11 +416,9 @@ window.MusicHub = window.MusicHub || {};
     var album = vinyl.album || null;
     var node = el('article', 'release-card vinyl-card');
     // A wheel exclusive: its turning gold frame and gold style label. A
-    // custom record: a dashed accent-purple frame, stamped "Custom".
+    // custom record's card is an ordinary one, labelled with its name.
     if (isExclusive(vinyl)) {
       node.classList.add('vinyl-card--exclusive');
-    } else if (isCustom(vinyl)) {
-      node.classList.add('vinyl-card--custom');
     }
 
     var cover = el('div', 'release-card__cover');
@@ -441,12 +439,6 @@ window.MusicHub = window.MusicHub || {};
       // lettering needs a box of its own, inside the gold frame.
       style.appendChild(el('span', 'vinyl-card__style-name', vinyl.format));
       style.title = vinyl.format;
-      // A custom record's name (given on the Pressing page), stamped beside it.
-      if (isCustom(vinyl)) {
-        style.classList.add('vinyl-card__style--custom');
-        style.title = vinyl.format + ' - a custom vinyl';
-        style.appendChild(el('span', 'vinyl-card__stamp', 'Custom'));
-      }
       cover.appendChild(style);
     }
     node.appendChild(cover);
@@ -659,11 +651,10 @@ window.MusicHub = window.MusicHub || {};
     els.noMatch.hidden = !all.length || shown.length > 0;
     els.noMatch.textContent = (filter ? filter.none : 'No vinyls')
       + ' match \u201c' + query.trim() + '\u201d.';
-    // Custom records are no catalog formats: counted on their own.
-    var custom = all.filter(isCustom).length;
-    els.count.textContent = MusicHub.wallet.format(all.length - custom) + ' of '
-      + MusicHub.wallet.format(MusicHub.vinylCatalog.size) + ' collected'
-      + (custom ? ' \u00b7 ' + MusicHub.wallet.format(custom) + ' custom' : '');
+    // Custom records are no catalog formats: left out of the count.
+    els.count.textContent = MusicHub.wallet.format(all.filter(function (vinyl) {
+      return !isCustom(vinyl);
+    }).length) + ' of ' + MusicHub.wallet.format(MusicHub.vinylCatalog.size) + ' collected';
     renderSort();
     shownVinyls = shown;
     shown.forEach(function (vinyl) {
