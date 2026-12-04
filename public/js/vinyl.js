@@ -786,19 +786,28 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * Bends points through two flow fields, twice over (the second bend
-   * reads the field where the first one left the point), `strength` far
-   * at most - the folds of marbling, as vector shapes.
+   * Bends points through flow fields, three times over, each finer and
+   * gentler than the last and reading the field where the one before left
+   * the point - `strength` far at most: the big folds of marbling, then
+   * smaller ones, then the wobble along their edges, as vector shapes.
    */
   function bender(random, frequency, strength) {
-    var fields = [flowField(random, frequency, 4), flowField(random, frequency, 4), flowField(random, frequency * 1.9, 3), flowField(random, frequency * 1.9, 3)];
-    return function (x, y) {
-      var x1 = x + strength * fields[0](x, y);
-      var y1 = y + strength * fields[1](x, y);
+    var layers = [[1, 1, 4], [1.9, 0.45, 3], [4.2, 0.16, 3]].map(function (layer) {
       return {
-        x: x1 + strength * 0.45 * fields[2](x1, y1),
-        y: y1 + strength * 0.45 * fields[3](x1, y1),
+        x: flowField(random, frequency * layer[0], layer[2]),
+        y: flowField(random, frequency * layer[0], layer[2]),
+        reach: strength * layer[1],
       };
+    });
+    return function (x, y) {
+      var point = { x: x, y: y };
+      layers.forEach(function (layer) {
+        point = {
+          x: point.x + layer.reach * layer.x(point.x, point.y),
+          y: point.y + layer.reach * layer.y(point.x, point.y),
+        };
+      });
+      return point;
     };
   }
 
@@ -811,8 +820,8 @@ window.MusicHub = window.MusicHub || {};
     var svg = svgCanvas();
     svg.appendChild(svgNode('rect', { x: 0, y: 0, width: 200, height: 200 }, { fill: colors[0] }));
 
-    var bend = bender(random, 0.03, 38);
-    var thickness = flowField(random, 0.05, 3);
+    var bend = bender(random, 0.016, 56);
+    var thickness = flowField(random, 0.03, 3);
     var group = svgNode('g', { transform: 'rotate(' + angle + ' 100 100)' });
     var veins = colors.slice(1);
     // The band's edges, across the canvas (and well past it: the bends
@@ -826,14 +835,14 @@ window.MusicHub = window.MusicHub || {};
       return points;
     }
     for (var y = -80, i = 0; y < 280; i++) {
-      var height = between(random, 3, 16);
+      var height = between(random, 6, 26);
       var top = edge(y, y, 0);
       var bottom = edge(y, y, height).reverse();
       group.appendChild(svgNode('path', { d: smoothLoop(top.concat(bottom)) }, {
         fill: veins[i % veins.length],
         opacity: between(random, 0.75, 1).toFixed(2),
       }));
-      y += height + between(random, 5, 24);
+      y += height + between(random, 8, 34);
     }
 
     // Hairlines: thin threads of the colours, lighter and darker, along
