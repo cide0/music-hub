@@ -8640,12 +8640,54 @@ button.turntable__power:focus-visible {
   gap: 0.625rem;
 }
 
-/* Wide screens: two to three rows of tiles, as the screen's height allows,
-   so the recipe below stays in view. */
+/*
+ * Wide screens: the panel is exactly as tall as the mold's column beside
+ * it (about three rows of tiles) - its own content never sizes the row
+ * (`contain: size`), so the recipe's cards below keep one height whatever
+ * the shelf shows: fewer tiles, a search, the trade-up box, many
+ * pressings. The shelf's grid and Your pressings scroll within it.
+ */
 @media (min-width: 901px) {
+  .pressing__panel {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    contain: size;
+  }
+
+  .panel-tabs {
+    flex: none;
+  }
+
+  .panel-tabs__panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .panel-tabs__panel[hidden] {
+    display: none;
+  }
+
+  .shelf__tabs,
+  .shelf__toolbar,
+  .trade,
+  .shelf__empty,
+  .shelf__no-match {
+    flex: none;
+  }
+
   .shelf__grid {
-    max-height: clamp(21rem, 100svh - 36rem, 33.5rem);
-    min-height: 240px;
+    flex: 1;
+    min-height: 0;
+    padding: 0.25rem;
+    margin: -0.25rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  #panel-pressings {
     padding: 0.25rem;
     margin: -0.25rem;
     overflow-y: auto;

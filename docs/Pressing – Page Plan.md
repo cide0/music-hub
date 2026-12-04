@@ -191,7 +191,7 @@ The 9 classic pairs for the two-colour families: Black & White, White & Black, B
 
 ## The mold: building a vinyl
 
-The page has two columns: the mold with its preview, name and Press button on the left (on top on phones), and a panel on the right (below on phones) whose two tabs switch between the **Parts shelf** (two to three rows of tiles, scrolling within) and **Your pressings** ("Your pressings · 3"). The recipe runs across the full width under both, its layers side by side. The panel opens on the shelf; the chosen tab is remembered for the visit only.
+The page has two columns: the mold with its preview, name and Press button on the left (on top on phones), and a panel on the right (below on phones) whose two tabs switch between the **Parts shelf** (as tall as the mold's column, about three rows of tiles, scrolling within; the panel keeps that height whatever it shows) and **Your pressings** ("Your pressings · 3"). The recipe runs across the full width under both, its layers side by side. The panel opens on the shelf; the chosen tab is remembered for the visit only.
 
 &#91;embedded content: Pressing page layout on desktop · phones put the tabbed panel under the mold\]
 
