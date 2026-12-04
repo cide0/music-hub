@@ -67,7 +67,7 @@
  *   roll(random?)                      a random item id: a shard SHARD_ODDS of the
  *                                      time, else a part, uniform within each group.
  *                                      `random` defaults to Math.random.
- *   SHARD_ODDS                         0.05
+ *   SHARD_ODDS                         0.15
  *   STANDARD_BLACK                     'base:standard:black'
  *   isShard(id)                        whether the id is a shard
  *
@@ -129,7 +129,7 @@ window.MusicHub = window.MusicHub || {};
     'rose', 'coral', 'peach', 'turquoise', 'plum', 'emerald', 'periwinkle', 'butter'];
   var NEONS = ['pink', 'lime', 'yellow', 'orange', 'magenta', 'blue', 'purple', 'teal', 'coral', 'turquoise', 'amber'];
 
-  var SHARD_ODDS = 0.05;
+  var SHARD_ODDS = 0.15;
   var STANDARD_BLACK = 'base:standard:black';
 
   function colorName(color) {
