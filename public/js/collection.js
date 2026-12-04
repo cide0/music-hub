@@ -711,8 +711,8 @@ window.MusicHub = window.MusicHub || {};
    * mid-tear loses nothing - and tears its card in two, as the Album
    * Suggester tears a dismissed cover (tear.js). The grid closes the gap
    * once the halves are gone. A custom record goes back to Your pressings
-   * (wallet.removeVinyl) and, before its sleeve tears, leaves it: see
-   * sendHome.
+   * (wallet.removeVinyl): its sleeve tears straight away too, from around
+   * the record - see sendHome.
    */
   function removeVinyl(vinyl) {
     var node = cardOf.get(vinyl);
@@ -720,12 +720,11 @@ window.MusicHub = window.MusicHub || {};
     MusicHub.wallet.removeVinyl(vinyl);
     var torn;
     if (isCustom(vinyl) && node && node.isConnected && !reducedMotion() && node.animate) {
-      torn = sendHome(node, vinyl).then(function (flyer) {
-        var flown = MusicHub.vinylParts.flyRecord(flyer.node, flyer.rect);
-        // The empty sleeve back in place, for the tear.
-        node.classList.remove('release-card--playing');
-        return Promise.all([MusicHub.tear.apart(node), flown]);
+      var home = sendHome(node, vinyl);
+      var flown = home.ready.then(function () {
+        return MusicHub.vinylParts.flyRecord(home.node, home.rect);
       });
+      torn = Promise.all([MusicHub.tear.apart(node), flown]);
     } else {
       torn = node && node.isConnected ? MusicHub.tear.apart(node) : Promise.resolve();
     }
@@ -737,54 +736,57 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  // A custom record leaving its sleeve: the slide out (the cards' own),
-  // then its label turning back into the Test Pressing one.
-  var SEND_HOME = { slide: 560, label: 320 };
+  // A custom record leaving its torn sleeve: until the halves start to fall
+  // away from it (tear.js's TEAR_FALL_MS), then its label turning back into
+  // the Test Pressing one.
+  var SEND_HOME = { reveal: 1000, label: 320 };
 
   /**
-   * A custom record going back to Your pressings: it slides out of its
-   * sleeve and its label turns back into the blank Test Pressing label;
-   * then it's lifted off the card into a .press-flyer over the page, for
-   * vinylParts.flyRecord to fly to the Pressing tab. Resolves with
-   * { node, rect } - the flyer and where it starts.
+   * A custom record going back to Your pressings: lifted off the card into
+   * a .press-flyer over the page, where it sits in its sleeve's place, just
+   * under the sleeve's torn halves (tear.js's .cover-tear), spinning. Once
+   * they've fallen away its label turns back into the blank Test Pressing
+   * label. Call it before the card tears, so the halves don't carry the
+   * record. Returns { node, rect, ready }: the flyer, where it starts, and
+   * a promise that resolves once it's ready for vinylParts.flyRecord.
    */
   function sendHome(node, vinyl) {
     var cover = node.querySelector('.release-card__cover');
-    var fresh = !node.record;
-    addRecord(node, cover, vinyl);
+    var record = addRecord(node, cover, vinyl);
     node.leaving = true;
-    var record = node.record;
-    var disc = record.querySelector('.vinyl__disc');
+    // The sleeve back over its record, for the tear.
+    node.classList.remove('release-card--playing');
+    MusicHub.vinyl.setPlaying(record, false);
+    // Where the record rests in its sleeve (offsets: a slide-out's
+    // transform doesn't count).
+    var box = cover.getBoundingClientRect();
+    var rect = new DOMRect(box.left + record.offsetLeft, box.top + record.offsetTop,
+      record.offsetWidth, record.offsetHeight);
+    var flyer = el('div', 'press-flyer press-flyer--under-tear');
+    flyer.setAttribute('aria-hidden', 'true');
+    flyer.style.width = rect.width + 'px';
+    flyer.style.height = rect.height + 'px';
+    flyer.style.transform = 'translate(' + rect.left.toFixed(1) + 'px, ' + rect.top.toFixed(1) + 'px)';
+    var copy = record.cloneNode(true);
+    copy.style.transition = 'none';
+    copy.style.transform = 'none';
+    flyer.appendChild(copy);
+    document.body.appendChild(flyer);
+    record.style.visibility = 'hidden';
+    var disc = copy.querySelector('.vinyl__disc');
+    disc.style.animationPlayState = 'running';
+    MusicHub.vinyl.setPlaying(copy, true);
     var label = MusicHub.vinyl.testLabel();
     label.style.opacity = '0';
     disc.appendChild(label);
-    // Out of its sleeve: a frame after a freshly drawn record is in place,
-    // so it slides rather than appearing already out.
-    var settled = fresh ? new Promise(function (resolve) {
-      window.requestAnimationFrame(function () {
-        window.requestAnimationFrame(resolve);
-      });
-    }) : Promise.resolve();
-    return settled.then(function () {
-      node.classList.add('release-card--playing');
-      MusicHub.vinyl.setPlaying(record, true);
-      return wait(SEND_HOME.slide);
-    }).then(function () {
+    var ready = wait(SEND_HOME.reveal).then(function () {
       return label.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SEND_HOME.label, easing: 'ease-in-out' }).finished;
     }).then(function () {
       label.style.opacity = '1';
-      var rect = record.getBoundingClientRect();
-      var flyer = el('div', 'press-flyer');
-      flyer.setAttribute('aria-hidden', 'true');
-      flyer.style.width = rect.width + 'px';
-      flyer.style.height = rect.height + 'px';
-      flyer.style.transform = 'translate(' + rect.left.toFixed(1) + 'px, ' + rect.top.toFixed(1) + 'px)';
-      var copy = record.cloneNode(true);
-      flyer.appendChild(copy);
-      document.body.appendChild(flyer);
-      record.style.visibility = 'hidden';
-      return { node: flyer, rect: rect };
+      // Up over everything for its flight.
+      flyer.classList.remove('press-flyer--under-tear');
     });
+    return { node: flyer, rect: rect, ready: ready };
   }
 
   function wait(ms) {

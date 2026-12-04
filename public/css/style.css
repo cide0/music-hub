@@ -9786,6 +9786,12 @@ button.turntable__power:focus-visible {
   inset: 0;
 }
 
+/* A custom record whose sleeve is tearing (collection.js sendHome): under
+   the torn halves (.cover-tear) until they've fallen away. */
+.press-flyer--under-tear {
+  z-index: 49;
+}
+
 /* Press onto an album (pressing.js): the record spinning with its blank
    Test Pressing label, the album's cover dropping onto the label - square,
    rounding into the label as it lands - a flash, and the result. The
