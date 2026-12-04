@@ -2961,7 +2961,21 @@ window.MusicHub = window.MusicHub || {};
       paintTile(tile, item, pressing, use);
       return tile.node;
     });
-    els.grid.replaceChildren.apply(els.grid, nodes);
+    // Only what changed place moves. Taking them all out and back took the
+    // tile just clicked out too, and Chrome scrolled the shelf (by a row or
+    // so) when the focused element went - every pick jumped it.
+    var keep = new Set(nodes);
+    Array.prototype.slice.call(els.grid.children).forEach(function (child) {
+      if (!keep.has(child)) {
+        child.remove();
+      }
+    });
+    nodes.forEach(function (node, index) {
+      var at = els.grid.children[index];
+      if (at !== node) {
+        els.grid.insertBefore(node, at || null);
+      }
+    });
 
     els.empty.hidden = anyItems || !!trade || !!words.length;
     var cat = categoryOf(category);

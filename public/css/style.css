@@ -8866,7 +8866,7 @@ button.recipe-row__layer::before {
   gap: 0.625rem;
 }
 
-/* Picking a tile (or a pressing) redraws the whole list in place
+/* Picking a tile (or a pressing) redraws the list in place
    (pressing.js's renderShelf / renderPressings): the browser's scroll
    anchoring would take that for content moving and scroll the list up a
    little with every click. Nothing in them moves, so they - and the page
