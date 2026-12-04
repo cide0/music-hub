@@ -2115,12 +2115,12 @@ window.MusicHub = window.MusicHub || {};
 
   /* ---------------------------------------------- press, on the mold */
 
-  // The press's steps, in ms (about 6.5 s, slow enough to watch; the trim
+  // The press's steps, in ms (about 10 s, slow enough to take in; the trim
   // slowest, the blade taking its time round the hot record).
-  var PRESS_MS = { puck: 1000, stamp: 1000, pressure: 1500, trim: 2000, cool: 1300 };
+  var PRESS_MS = { puck: 1500, stamp: 1400, pressure: 2300, trim: 3000, cool: 1900 };
   // How long the ram takes to come down from the top of the page onto the
   // puck, within the stamp - slow to start, heavy at the end.
-  var DROP_MS = 520;
+  var DROP_MS = 640;
   // The trim, as parts of PRESS_MS.trim (in step with sfx.js's whirr and
   // clatter): the arm cuts once round from CUT_FROM to CUT_TO, then the
   // loose flash ring drops.
