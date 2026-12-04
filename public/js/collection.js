@@ -718,16 +718,18 @@ window.MusicHub = window.MusicHub || {};
     var node = cardOf.get(vinyl);
     tearing = true;
     MusicHub.wallet.removeVinyl(vinyl);
-    var torn;
     if (isCustom(vinyl) && node && node.isConnected && !reducedMotion() && node.animate) {
+      // The record flies on its own, above the page: the grid only waits for
+      // the sleeve's halves (once they're gone, tear.js shows the card again).
       var home = sendHome(node, vinyl);
-      var flown = home.ready.then(function () {
+      home.ready.then(function () {
         return MusicHub.vinylParts.flyRecord(home.node, home.rect);
+      }).catch(function (err) {
+        console.warn('Could not show the record flying home', err);
+        home.node.remove();
       });
-      torn = Promise.all([MusicHub.tear.apart(node), flown]);
-    } else {
-      torn = node && node.isConnected ? MusicHub.tear.apart(node) : Promise.resolve();
     }
+    var torn = node && node.isConnected ? MusicHub.tear.apart(node) : Promise.resolve();
     torn.catch(function (err) {
       console.warn('Could not show the vinyl leaving', err);
     }).then(function () {
