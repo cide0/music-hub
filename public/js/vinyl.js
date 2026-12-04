@@ -5383,12 +5383,16 @@ window.MusicHub = window.MusicHub || {};
     var paths = shades.map(function () { return []; });
     var flakes = count || 1100;
     // Glitter dust: specks too fine to make out, in the colour and paler,
-    // so the record shimmers between the flakes.
-    [[color, '0 0 0 14 -8.6', 0.75], [lighter(color, 60), '0 0 0 14 -9.4', 0.9]].forEach(function (dust) {
-      svg.appendChild(svgNode('rect', {
-        x: 0, y: 0, width: 200, height: 200, opacity: dust[2],
-        filter: noiseFill(svg, random, { type: 'fractalNoise', frequency: '1.3', octaves: 1, alpha: dust[1], color: dust[0] }, false),
-      }));
+    // so the record shimmers between the flakes. Shapes, not noise: noise
+    // cut this sharp comes out different at every scale, so a card's
+    // backdrop would jump when its hover lift settles.
+    [[color, 1100, 0.6], [lighter(color, 60), 500, 0.75]].forEach(function (dust) {
+      var d = '';
+      for (var k = 0; k < dust[1]; k++) {
+        var side = between(random, 0.35, 0.7).toFixed(2);
+        d += 'M' + between(random, 0, 200).toFixed(1) + ' ' + between(random, 0, 200).toFixed(1) + 'h' + side + 'v' + side + 'h-' + side + 'z';
+      }
+      svg.appendChild(svgNode('path', { d: d, opacity: String(dust[2]) }, { fill: dust[0] }));
     });
 
     function corners(x, y, size, sides, turn) {
