@@ -7993,6 +7993,11 @@ button.turntable__power:focus-visible {
   min-width: 0;
 }
 
+/* Nothing in the mold: no recipe (pressing.js). */
+.recipe[hidden] {
+  display: none !important;
+}
+
 .pressing__build .section-header {
   margin-bottom: 0;
 }
@@ -8085,6 +8090,27 @@ button.turntable__power:focus-visible {
 
 .mold--grip {
   touch-action: none;
+}
+
+/* What can be dragged off it: the hand, even where it doesn't turn. */
+.mold--pullable {
+  cursor: grab;
+}
+
+/* Being dragged off: faded where it was, the ghost under the pointer. */
+.mold .is-pulled {
+  opacity: 0.25;
+  transition: opacity 0.15s ease;
+}
+
+.mold.is-pulling,
+.is-dragging-part .mold {
+  cursor: grabbing;
+}
+
+.part-ghost--record {
+  width: 120px;
+  height: 120px;
 }
 
 .mold.is-turning {
@@ -8387,7 +8413,7 @@ button.turntable__power:focus-visible {
   /* The recipe takes the rest of the screen's height, down to the page's
      end (the layout at least as tall as the screen under the navbar and
      its 1px border, less the page's padding). */
-  .pressing__layout {
+  .pressing__layout:has(.recipe:not([hidden])) {
     grid-template-rows: auto 1fr;
     min-height: calc(100svh - var(--navbar-height) - 1px - 3rem);
   }
@@ -9132,19 +9158,20 @@ button.turntable__power:focus-visible {
   display: none;
 }
 
-/* The mold's heading: the record's name - a click renames it, typed in a
-   field in its place - and, on a pressed record, New vinyl to go back. */
+/* The mold's heading, centred over it: the record's name - a click
+   renames it, typed in a field in its place. */
 .mold__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 0.5rem 0.75rem;
   min-height: 44px;
+  text-align: center;
 }
 
 .mold__title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -9164,7 +9191,7 @@ button.turntable__power:focus-visible {
   background: none;
   color: var(--color-text);
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: text;
 }
 
@@ -9196,24 +9223,16 @@ button.turntable__power:focus-visible {
 }
 
 .mold__name-field {
-  flex: 1 1 12rem;
+  flex: 0 1 20rem;
   min-width: 0;
   min-height: 44px;
   box-sizing: border-box;
   font-size: 1.25rem;
   font-weight: 700;
+  text-align: center;
 }
 
 .mold__name-field[hidden] {
-  display: none;
-}
-
-.mold__new {
-  min-height: 40px;
-  padding: 0.25rem 1rem;
-}
-
-.mold__new[hidden] {
   display: none;
 }
 

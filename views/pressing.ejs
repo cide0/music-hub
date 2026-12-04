@@ -27,7 +27,6 @@
               </h2>
               <input type="text" class="text-input mold__name-field" id="mold-name-field" maxlength="40"
                 autocomplete="off" spellcheck="false" aria-label="Name" hidden />
-              <button type="button" class="button button--ghost mold__new" id="mold-new" hidden>New vinyl</button>
             </div>
 
             <div class="mold mold--empty" id="mold" tabindex="0" role="group" aria-labelledby="mold-title"
@@ -45,7 +44,8 @@
             <p class="visually-hidden" id="mold-status" role="status" aria-live="polite"></p>
 
             <!-- Remix, Clear (round icon buttons, their names in the
-                 tooltip) and Press vinyl in one row - and, when the coins
+                 tooltip; on a pressed record Clear takes it off the mold)
+                 and Press vinyl in one row - and, when the coins
                  don't reach, why not under it. -->
             <div class="press" id="press">
               <div class="mold__tools">
@@ -103,8 +103,9 @@
           </div>
 
           <!-- The recipe: under the mold on phones, the full width under
-               both columns on wide screens. -->
-          <section class="recipe" id="recipe" aria-labelledby="recipe-title">
+               both columns on wide screens; hidden while the mold is
+               empty (pressing.js). -->
+          <section class="recipe" id="recipe" aria-labelledby="recipe-title" hidden>
             <!-- Wide screens show no heading (only screen readers read it). -->
             <div class="recipe__head">
               <h3 class="recipe__title" id="recipe-title">Recipe</h3>

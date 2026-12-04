@@ -487,22 +487,25 @@ window.MusicHub = window.MusicHub || {};
         return !entry.locked;
       });
     });
-    els.clear.disabled = editing ? !hasNewParts() : empty;
+    // On a pressed record the trash bin takes it off the mold.
+    els.clear.disabled = !editing && empty;
+    var clearLabel = editing ? 'Take off the mold' : 'Clear';
+    els.clear.setAttribute('aria-label', clearLabel);
+    els.clear.title = clearLabel;
     renderSelection();
     renderHeading();
   }
 
   /**
    * The mold's heading: the record's name - the new vinyl's own, else "New
-   * vinyl"; a loaded pressed record's, with the New vinyl button to go
-   * back. A click on it renames it (startNaming).
+   * vinyl"; a loaded pressed record's. A click on it renames it
+   * (startNaming).
    */
   function renderHeading() {
     var name = editing ? editing.name : draft.name;
     els.moldNameText.textContent = name || 'New vinyl';
     els.moldName.classList.toggle('mold__name--unnamed', !name);
     els.moldName.setAttribute('aria-label', name ? 'Rename ' + name : 'Name your vinyl');
-    els.moldNew.hidden = !editing;
   }
 
   /* ------------------------------------------------------------ naming */
@@ -610,10 +613,13 @@ window.MusicHub = window.MusicHub || {};
     }
     var entry = selectedEntry();
     var turns = !!(entry && canTurn(selected.slot, entry));
+    var pull = pullable();
     els.mold.classList.toggle('mold--turnable', turns);
-    // On a touch screen, dragging round the mold turns the part only once
-    // it's been picked - otherwise the finger scrolls the page.
-    els.mold.classList.toggle('mold--grip', turns && !autoSelected);
+    els.mold.classList.toggle('mold--pullable', !!pull);
+    // On a touch screen, dragging round the mold turns the part (or pulls
+    // it off) only once it's been picked - otherwise the finger scrolls
+    // the page.
+    els.mold.classList.toggle('mold--grip', !!(pull && pull.id) && !autoSelected);
     if (!entry) {
       return;
     }
@@ -1056,17 +1062,13 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Clear: everything back to the shelf, the name back to the automatic
-   * one - or, on a pressed record, only the parts added to it.
+   * one - or a pressed record taken off the mold (the parts added to it
+   * back on the shelf), the new vinyl back in it.
    */
   function clearMold() {
     if (editing) {
-      setLayers(draft.recipe, layerList(draft.recipe).filter(function (layer) {
-        return layer.entry.locked;
-      }));
-      selected = null;
       sound('unclack');
-      renderAll();
-      status('The added parts are back on the shelf');
+      exitEditing();
       return;
     }
     draft = { name: null, recipe: emptyRecipe() };
@@ -1137,6 +1139,85 @@ window.MusicHub = window.MusicHub || {};
     select(next.slice(0, split), Number(next.slice(split + 1)));
   }
 
+  /*
+   * Dragging off the mold: the selected part, if it can go back to the
+   * shelf, or - on a pressed record with no such part selected - the whole
+   * record. Past the rim it leaves the mold as a ghost under the pointer
+   * (faded where it was); let go there and it's gone - the part back on
+   * the shelf, the pressed record off the mold. Back over the mold, it
+   * turns again.
+   */
+  // How far from the middle, in the mold's radius, a drag takes it off.
+  var PULL_OUT = 1.1;
+
+  /** What a drag off the mold takes: { slot, index, id } (a part), { whole: true } or null. */
+  function pullable() {
+    if (pressBusy || trading) {
+      return null;
+    }
+    var entry = selectedEntry();
+    if (entry && entry.part !== STANDARD && !isLocked(selected.slot, entry)) {
+      return { slot: selected.slot, index: selected.index, id: entry.part };
+    }
+    return editing ? { whole: true } : null;
+  }
+
+  function outsideMold(x, y) {
+    var circle = moldCircle();
+    return Math.hypot(x - circle.x, y - circle.y) > circle.r * PULL_OUT;
+  }
+
+  /** What's being pulled, on the mold: the part's layer, or the whole record. */
+  function pulledNode(pull) {
+    return pull.whole ? els.moldRecord : pull.slot === 'base' ? null : layerOf(pull.slot, pull.index);
+  }
+
+  function showPull(x, y) {
+    if (!turn.ghost) {
+      var pull = turn.pull;
+      var ghost = el('div', 'part-ghost' + (pull.id && parts.isShard(pull.id) ? ' part-ghost--shard' : '')
+        + (pull.whole ? ' part-ghost--record' : ''));
+      ghost.setAttribute('aria-hidden', 'true');
+      var record = pull.whole ? vinyl.renderCustom(draft.recipe) : vinyl.renderPart(pull.id);
+      vinyl.setPlaying(record, false);
+      ghost.appendChild(record);
+      document.body.appendChild(ghost);
+      turn.ghost = ghost;
+      var node = pulledNode(pull);
+      if (node) {
+        node.classList.add('is-pulled');
+      }
+      els.overlay.classList.add('is-pulled');
+      els.mold.classList.add('is-pulling');
+      document.documentElement.classList.add('is-dragging-part');
+    }
+    turn.ghost.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%)';
+  }
+
+  /** The ghost gone (fading out unless `dropped`), the mold as it was. */
+  function hidePull(done, dropped) {
+    var ghost = done.ghost;
+    done.ghost = null;
+    if (!ghost) {
+      return;
+    }
+    var node = pulledNode(done.pull);
+    if (node) {
+      node.classList.remove('is-pulled');
+    }
+    els.overlay.classList.remove('is-pulled');
+    els.mold.classList.remove('is-pulling');
+    document.documentElement.classList.remove('is-dragging-part');
+    if (!dropped || reducedMotion() || !ghost.animate) {
+      ghost.remove();
+    } else {
+      ghost.animate([
+        { opacity: 1, scale: 1 },
+        { opacity: 0, scale: 0.6 },
+      ], { duration: 220, easing: 'ease-in' }).onfinish = ghost.remove.bind(ghost);
+    }
+  }
+
   var turn = null;
 
   function onMoldDown(event) {
@@ -1144,7 +1225,10 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     var entry = selectedEntry();
+    var pull = event.pointerType !== 'touch' || els.mold.classList.contains('mold--grip') ? pullable() : null;
     turn = {
+      pull: pull,
+      ghost: null,
       pointer: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -1152,17 +1236,31 @@ window.MusicHub = window.MusicHub || {};
       can: !!(entry && canTurn(selected.slot, entry))
         && (event.pointerType !== 'touch' || els.mold.classList.contains('mold--grip')),
       from: entry && entry.angle ? entry.angle : 0,
+      // Where it was before this drag (`from` moves when a pull comes back).
+      start: entry && entry.angle ? entry.angle : 0,
       at: angleAt(event.clientX, event.clientY),
       angle: entry && entry.angle ? entry.angle : 0,
     };
-    if (turn.can && overMold(event.clientX, event.clientY)) {
+    if ((turn.can || turn.pull) && overMold(event.clientX, event.clientY)) {
       els.mold.setPointerCapture(event.pointerId);
+    } else {
+      turn.pull = null;
     }
   }
 
   function onMoldMove(event) {
     if (!turn || event.pointerId !== turn.pointer) {
       return;
+    }
+    if (turn.pull && outsideMold(event.clientX, event.clientY)) {
+      showPull(event.clientX, event.clientY);
+      return;
+    }
+    if (turn.ghost) {
+      // Back over the mold: it turns again from here.
+      hidePull(turn, false);
+      turn.at = angleAt(event.clientX, event.clientY);
+      turn.from = turn.angle;
     }
     if (!turn.turning) {
       if (!turn.can || Math.hypot(event.clientX - turn.x, event.clientY - turn.y) < 4) {
@@ -1193,6 +1291,22 @@ window.MusicHub = window.MusicHub || {};
     var done = turn;
     turn = null;
     els.mold.classList.remove('is-turning');
+    if (done.ghost) {
+      var off = event.type === 'pointerup';
+      hidePull(done, off);
+      swallowMoldClick();
+      if (!off) {
+        if (done.turning) {
+          showAngle(done.start);
+        }
+      } else if (done.pull.whole) {
+        sound('unclack');
+        exitEditing();
+      } else {
+        removeAt(done.pull.slot, done.pull.index);
+      }
+      return;
+    }
     if (done.turning) {
       var entry = selectedEntry();
       if (entry) {
@@ -1218,9 +1332,22 @@ window.MusicHub = window.MusicHub || {};
     var done = turn;
     turn = null;
     els.mold.classList.remove('is-turning');
+    hidePull(done, false);
     if (done.turning) {
-      showAngle(done.from);
+      showAngle(done.start);
     }
+  }
+
+  /** A pull ending outside the mold mustn't count as a click on what's under it. */
+  function swallowMoldClick() {
+    var swallow = function (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    window.addEventListener('click', swallow, true);
+    window.setTimeout(function () {
+      window.removeEventListener('click', swallow, true);
+    }, 0);
   }
 
   /** Arrow keys turn the selected part; Escape lets go of it. */
@@ -1370,6 +1497,8 @@ window.MusicHub = window.MusicHub || {};
     }
     els.recipe.replaceChildren.apply(els.recipe, rows);
     els.recipeEmpty.hidden = !empty;
+    // Nothing in the mold: no recipe at all.
+    els.recipeSection.hidden = empty;
     var count = partCount(recipe);
     // A record pressed before the limit may hold more than MAX_PARTS.
     els.recipeTitle.textContent = empty ? 'Recipe'
@@ -3301,7 +3430,7 @@ window.MusicHub = window.MusicHub || {};
     showMold();
   }
 
-  /** New vinyl: back from a pressed record to the stored draft - the parts added to the record back on the shelf. */
+  /** A pressed record off the mold: back to the stored draft - the parts added to the record back on the shelf. */
   function exitEditing() {
     if (!editing || pressBusy) {
       return;
@@ -3312,7 +3441,7 @@ window.MusicHub = window.MusicHub || {};
     draft = cleanDraft(pressing.draft, pressing.parts);
     selected = null;
     renderAll();
-    status('Back to the new vinyl');
+    status('Taken off the mold - back to the new vinyl');
     els.moldTitle.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
@@ -3471,7 +3600,6 @@ window.MusicHub = window.MusicHub || {};
     els.recipeToggle.addEventListener('click', function () {
       openRecipe(!els.recipeSection.classList.contains('recipe--open'));
     });
-    els.moldNew.addEventListener('click', exitEditing);
 
     // The press dialog: Escape, the X and a click outside do nothing while
     // it plays; afterwards they keep the record for later.
@@ -3599,7 +3727,7 @@ window.MusicHub = window.MusicHub || {};
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
       ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
-      ['moldTitle', 'mold-title'], ['moldNew', 'mold-new'], ['pressLabel', 'press-label'],
+      ['moldTitle', 'mold-title'], ['pressLabel', 'press-label'],
       ['pressingsList', 'pressings-list'],
       ['pressDialog', 'press-dialog'], ['pressClose', 'press-close'], ['pressStage', 'press-stage'],
       ['pressMelt', 'press-melt'], ['pressDisc', 'press-disc'], ['pressRecord', 'press-record'], ['pressHeat', 'press-heat'],
