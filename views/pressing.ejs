@@ -135,8 +135,7 @@
             </div>
 
             <div class="panel-tabs__panel shelf" role="tabpanel" id="panel-shelf" aria-labelledby="tab-shelf">
-              <!-- Search, Trade up and the collected count (top right), over
-                   the category tabs. -->
+              <!-- Search and Trade up, over the category tabs. -->
               <div class="shelf__toolbar" id="shelf-toolbar">
                 <div class="shelf__search">
                   <label class="visually-hidden" for="shelf-search">Search your parts</label>
@@ -154,13 +153,12 @@
                   <button type="button" class="button shelf__trade-open" id="trade-open" disabled
                     aria-describedby="trade-needs">Trade up</button>
                   <span class="shelf__trade-needs" id="trade-needs">Needs 5 spare copies</span>
-                  <span class="toolbar__meta shelf__collected" id="shelf-collected"></span>
                 </div>
               </div>
 
               <!-- New (everything new on this visit), then the categories
-                   (pressing.js). -->
-              <div class="shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
+                   (pressing.js) - the other pages' filter toggle. -->
+              <div class="filter-group shelf__tabs" role="tablist" aria-label="Part categories" id="shelf-tabs"></div>
 
               <!-- Trading up: five spare copies into one new random item. -->
               <div class="trade" id="trade" hidden>

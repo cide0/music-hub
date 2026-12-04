@@ -6,8 +6,8 @@
  * the blank Test Pressing label), still; Remix and Clear; its name; Press
  * vinyl; and the recipe - everything placed, top layer first, to select,
  * turn, move up or down its stack, or send back. Right, a panel with two
- * tabs: the parts shelf (search, Trade up, the collected count, the
- * category tabs - New first - and a tile per item) and Your pressings.
+ * tabs: the parts shelf (search, Trade up, the category tabs - New
+ * first - and a tile per item) and Your pressings.
  *
  * The half-built record is the draft, stored in store.pressing.draft as it
  * changes ({ name, recipe }, name null while it's the automatic one), so
@@ -2328,13 +2328,6 @@ window.MusicHub = window.MusicHub || {};
     var words = queryWords();
     var anyItems = Object.keys(pressing.parts).length > 0;
 
-    // The collected count: every distinct item ever received.
-    var collected = pressing.received.filter(function (id) {
-      var item = parts.item(id);
-      return item && !item.standard;
-    }).length;
-    els.collected.textContent = format(collected) + ' of ' + format(parts.counts.total) + ' collected';
-
     var spares = totalSpare(pressing, use);
     els.tradeOpen.disabled = spares < TRADE_SIZE || trading;
     els.tradeNeeds.hidden = spares >= TRADE_SIZE;
@@ -3585,7 +3578,7 @@ window.MusicHub = window.MusicHub || {};
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
       ['panelPressings', 'panel-pressings'], ['pressingsEmpty', 'pressings-empty'],
       ['shelfTabs', 'shelf-tabs'], ['toolbar', 'shelf-toolbar'], ['search', 'shelf-search'],
-      ['searchClear', 'shelf-search-clear'], ['collected', 'shelf-collected'],
+      ['searchClear', 'shelf-search-clear'],
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
       ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],

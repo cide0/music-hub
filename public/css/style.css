@@ -8575,14 +8575,15 @@ button.turntable__power:focus-visible {
   box-shadow: inset 0 -3px 0 var(--color-accent);
 }
 
-/* The shelf's category tabs: scroll sideways when they don't fit. */
+/* The shelf's category tabs: the other pages' filter toggle (a
+   .filter-group pill), scrolling sideways when they don't fit. */
 .shelf__tabs {
   display: flex;
-  gap: 0.25rem;
+  width: fit-content;
   max-width: 100%;
   margin-bottom: 0.75rem;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .shelf__tabs[hidden] {
@@ -8629,11 +8630,6 @@ button.turntable__power:focus-visible {
 
 .shelf__trade-needs[hidden] {
   display: none;
-}
-
-.shelf__collected {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .shelf__empty,
