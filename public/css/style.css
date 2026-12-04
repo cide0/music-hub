@@ -5849,9 +5849,25 @@ textarea.text-input {
    the plinth's height (--reel-cover); everything inside is in % of the
    plinth, so it scales with it. With track buttons (the Collection's
    player, the Store's preview of it) the plinth is --plinth-grow times as
-   tall, the extra at the bottom for the song's progress groove: what's
-   placed by its height divides its % by that, so the record and the arm
-   keep their size and place. */
+   tall, the extra at the bottom for the song's progress groove. There the
+   record is also --record-grow times as big: it grows from its top-left
+   corner, and the tonearm and its mount grow and move with it, so the
+   needle still follows the grooves at the same angles; the plinth grows
+   right and down round them, and the buttons and groove under the record
+   keep their size. So everything is measured in H, --reel-cover + 1.5rem:
+   the plinth is --plinth-wide H wide and --plinth-tall H tall, and a size
+   in H is divided by one of those to make its % of the plinth. */
+
+.player,
+.turntable__plinth {
+  --record-k: var(--record-grow, 1);
+  /* The plinth beyond the arm's pivot, on the right: grown with the arm,
+     less a little, so a bigger record sits further over to the middle. */
+  --plinth-rest: calc((0.29 - 0.3 * (var(--record-k) - 1)) * var(--record-k));
+  --plinth-tall: calc(var(--plinth-grow, 1) + 0.95 * (var(--record-k) - 1));
+  /* Margin, the record and the arm out to its pivot, and the rest. */
+  --plinth-wide: calc(0.025375 + 1.134625 * var(--record-k) + var(--plinth-rest));
+}
 
 .turntable {
   position: absolute;
@@ -5868,8 +5884,8 @@ textarea.text-input {
 
 .turntable__plinth {
   position: relative;
-  height: calc((var(--reel-cover) + 1.5rem) * var(--plinth-grow, 1));
-  aspect-ratio: 1.45 / var(--plinth-grow, 1);
+  height: calc((var(--reel-cover) + 1.5rem) * var(--plinth-tall));
+  aspect-ratio: var(--plinth-wide) / var(--plinth-tall);
   border: 1px solid var(--color-purple-800);
   border-radius: 14px;
   background: linear-gradient(160deg, var(--color-purple-900), var(--color-purple-950));
@@ -5879,15 +5895,15 @@ textarea.text-input {
 }
 
 /* The platter, and the record on it, share one square on the left,
-   nearly as tall as the plinth: 2.5% of its height clear above and below,
-   and as much to its left (1.75% of the width, 1.45 times the height). */
+   0.95 H across (times --record-grow): 0.025 H clear above it and to its
+   left. */
 .turntable__platter,
 .turntable__record,
 .turntable__cap {
   position: absolute;
-  top: calc(2.5% / var(--plinth-grow, 1));
-  left: 1.75%;
-  height: calc(95% / var(--plinth-grow, 1));
+  top: calc(2.5% / var(--plinth-tall));
+  left: calc(2.5375% / var(--plinth-wide));
+  height: calc(95% * var(--record-k) / var(--plinth-tall));
   aspect-ratio: 1;
 }
 
@@ -6061,11 +6077,11 @@ textarea.text-input {
    and lit - symbol and ring glowing - as the platter starts. */
 .turntable__power {
   position: absolute;
-  right: 3.5%;
-  bottom: 5%;
+  right: calc(5.075% / var(--plinth-wide));
+  bottom: calc(5% * var(--plinth-grow, 1) / var(--plinth-tall));
   display: grid;
   place-items: center;
-  width: 11%;
+  width: calc(15.95% / var(--plinth-wide));
   aspect-ratio: 1;
   border: 1px solid var(--color-purple-700);
   border-radius: 50%;
@@ -6141,7 +6157,7 @@ button.turntable__power:focus-visible {
   top: var(--transport-y);
   display: grid;
   place-items: center;
-  width: 6.5%;
+  width: calc(9.425% / var(--plinth-wide));
   aspect-ratio: 1;
   padding: 0;
   border: 1px solid var(--color-purple-700);
@@ -6167,12 +6183,12 @@ button.turntable__power:focus-visible {
 }
 
 .turntable__skip--prev {
-  right: calc(100% - var(--transport-x) + var(--progress-width) / 2 + 2.5%);
+  right: calc(100% - var(--transport-x) + var(--progress-width) / 2 + 3.625% / var(--plinth-wide));
   translate: 0 -50%;
 }
 
 .turntable__skip--next {
-  left: calc(var(--transport-x) + var(--progress-width) / 2 + 2.5%);
+  left: calc(var(--transport-x) + var(--progress-width) / 2 + 3.625% / var(--plinth-wide));
   translate: 0 -50%;
 }
 
@@ -6182,12 +6198,11 @@ button.turntable__power:focus-visible {
    buttons while the turntable is on (its window's filter, so the light
    follows the fill), and goes dark with them when it's off. */
 .turntable__plinth {
-  /* The record's centre across the plinth (left 1.75%, 95% of the
-     plinth's height wide, at 1.45 times as wide as tall), and halfway
-     down the strip under it. */
-  --transport-x: calc(1.75% + 95% / 1.45 / 2);
-  --transport-y: calc((97.5% / var(--plinth-grow, 1) + 100%) / 2);
-  --progress-width: 36%;
+  /* The record's centre across the plinth, and halfway down the strip
+     under it. */
+  --transport-x: calc((2.5375% + 47.5% * var(--record-k)) / var(--plinth-wide));
+  --transport-y: calc((2.5% + 95% * var(--record-k)) / var(--plinth-tall) / 2 + 50%);
+  --progress-width: calc(52.2% / var(--plinth-wide));
 }
 
 .turntable__progress {
@@ -6197,7 +6212,7 @@ button.turntable__power:focus-visible {
   width: var(--progress-width);
   /* At least 7px: the fill sits 1px inside the 1px border, so the Store's
      little preview, at a 4px minimum, had no room left for it at all. */
-  height: max(7px, calc(3.4% / var(--plinth-grow, 1)));
+  height: max(7px, calc(3.4% / var(--plinth-tall)));
   translate: -50% -50%;
   border: 1px solid color-mix(in srgb, var(--color-black) 60%, var(--color-purple-950));
   border-radius: var(--radius-pill);
@@ -6284,7 +6299,7 @@ button.turntable__power:focus-visible {
    length at its right, lit like the buttons while it's on. */
 .turntable__times {
   position: absolute;
-  top: calc(var(--transport-y) + max(7px, calc(3.4% / var(--plinth-grow, 1))) / 2 + 1%);
+  top: calc(var(--transport-y) + max(7px, calc(3.4% / var(--plinth-tall))) / 2 + 1%);
   left: var(--transport-x);
   width: var(--progress-width);
   translate: -50% 0;
@@ -6343,10 +6358,13 @@ button.turntable__power:focus-visible {
    the mount (.turntable__mount) sits. */
 .turntable__arm {
   position: absolute;
-  top: calc(12% / var(--plinth-grow, 1));
-  right: 16%;
-  width: 8%;
-  height: calc(86% / var(--plinth-grow, 1));
+  /* At --record-grow 1: 0.12 H down, its right side 0.232 H in from the
+     plinth's, 0.116 H wide and 0.86 H long - grown with the record, from
+     its top-left corner (0.025 H in and down). */
+  top: calc((2.5% + 9.5% * var(--record-k)) / var(--plinth-tall));
+  right: calc((var(--plinth-rest) * 100% - 5.8% * var(--record-k)) / var(--plinth-wide));
+  width: calc(11.6% * var(--record-k) / var(--plinth-wide));
+  height: calc(86% * var(--record-k) / var(--plinth-tall));
   transform-origin: 50% 7%;
   /* ARM_REST_DEG in turntable.js. */
   rotate: 6deg;
@@ -6357,19 +6375,19 @@ button.turntable__power:focus-visible {
 .turntable__plinth {
   /* The arm's pivot (.turntable__arm: its top plus 7% of its height, and
      its centre across), where the mount sits. */
-  --pivot-x: calc(100% - 16% - 8% / 2);
-  --pivot-y: calc((12% + 86% * 0.07) / var(--plinth-grow, 1));
+  --pivot-x: calc(100% - var(--plinth-rest) * 100% / var(--plinth-wide));
+  --pivot-y: calc((2.5% + 15.52% * var(--record-k)) / var(--plinth-tall));
 }
 
 /* The arm's mount, fixed to the plinth under the pivot - it doesn't turn
    with the arm, so its light stays put: a dark plate sunk into the plinth,
    with a metal collar round the bearing. 1.8 times the arm's width
-   across (8% of the plinth's). */
+   across (0.116 H, times --record-grow). */
 .turntable__mount {
   position: absolute;
   top: var(--pivot-y);
   left: var(--pivot-x);
-  width: calc(8% * 1.8);
+  width: calc(11.6% * 1.8 * var(--record-k) / var(--plinth-wide));
   aspect-ratio: 1;
   translate: -50% -50%;
   border-radius: 50%;
@@ -6880,9 +6898,11 @@ button.turntable__power:focus-visible {
    record - a picture, not a player. Its own stacking context, so the
    turntable's z-index stays inside it, under the card's "Equipped" tag. */
 .player-preview {
-  /* As tall as ever with the progress groove's strip: a little smaller. */
-  --reel-cover: 86px;
+  /* The Collection's player, so as tall as the Store's other previews: a
+     little smaller. */
+  --reel-cover: 76px;
   --plinth-grow: 1.16;
+  --record-grow: 1.16;
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -12100,12 +12120,13 @@ body:has(.pressing) {
 }
 
 /* ---- Play: the turntable in place of the collection, as big as the page
-   allows - the plinth is --reel-cover + 1.5rem wide 1.45 times over, and
-   --plinth-grow times that tall, for the progress groove under the
-   record - its album below. */
+   allows - the plinth is --plinth-wide times --reel-cover + 1.5rem wide,
+   and --plinth-tall times that tall (with the progress groove under the
+   record, and the record grown: see .turntable) - its album below. */
 .player {
-  --reel-cover: min(56vh, 470px, calc((100vw - 2rem) / 1.45 - 3rem));
+  --reel-cover: min(56vh, 470px, calc((100vw - 2rem) / var(--plinth-wide) - 3rem));
   --plinth-grow: 1.16;
+  --record-grow: 1.16;
   --player-gap: 1.25rem;
   display: flex;
   flex-direction: column;
@@ -12151,7 +12172,7 @@ body:has(.pressing) {
   --deck-top: 0px;
   position: relative;
   width: 100%;
-  height: calc((var(--reel-cover) + 1.5rem) * var(--plinth-grow) + 3rem + var(--deck-top));
+  height: calc((var(--reel-cover) + 1.5rem) * var(--plinth-tall) + 3rem + var(--deck-top));
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background-color: var(--color-surface);
@@ -12164,13 +12185,13 @@ body:has(.pressing) {
 
 /* What's playing: the album and artist in the deck's top-left corner, over
    the turntable's layer, as wide as the space left of the turntable - the
-   plinth is 1.45 times its height wide, centred. */
+   plinth is --plinth-wide H wide, centred. */
 .player__now {
   position: absolute;
   top: 1.25rem;
   left: 1.5rem;
   z-index: 4;
-  max-width: calc((100% - 1.45 * (var(--reel-cover) + 1.5rem)) / 2 - 2.5rem);
+  max-width: calc((100% - var(--plinth-wide) * (var(--reel-cover) + 1.5rem)) / 2 - 2.5rem);
 }
 
 .player__info {
@@ -12673,11 +12694,11 @@ body:has(.pressing) {
 
 /* The arrows to the vinyl before and after (collection.js switchVinyl):
    big and round like the Albums history's toggle, halfway down the
-   turntable, each centred in the room beside it - the plinth is 1.45
-   times its height wide, centred. Over the jukebox while it turns. */
+   turntable, each centred in the room beside it - the plinth is
+   --plinth-wide H wide, centred. Over the jukebox while it turns. */
 .player__deck {
   --switch-size: 56px;
-  --switch-side: max(0.5rem, (100% - 1.45 * (var(--reel-cover) + 1.5rem)) / 4 - var(--switch-size) / 2);
+  --switch-side: max(0.5rem, (100% - var(--plinth-wide) * (var(--reel-cover) + 1.5rem)) / 4 - var(--switch-size) / 2);
 }
 
 .player__switch {
@@ -12958,7 +12979,7 @@ body:has(.pressing) {
 /* Room beside the turntable for what's playing: about 10rem either side. */
 @media (min-width: 1001px) {
   .player {
-    --reel-cover: min(56vh, 470px, calc((100vw - 22rem) / 1.45 - 1.5rem));
+    --reel-cover: min(56vh, 470px, calc((100vw - 22rem) / var(--plinth-wide) - 1.5rem));
   }
 }
 
