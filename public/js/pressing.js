@@ -139,6 +139,15 @@ window.MusicHub = window.MusicHub || {};
   var trading = false;
   // A shelf tile per item id, kept (with its drawn preview) for the visit.
   var tiles = {};
+  // The shelf's tiles come in pages as it scrolls: how many of the list are
+  // shown, for which list (tab, search or trade-up), and the observer that
+  // asks for the next page once the tiles near the end come into view.
+  var SHELF_PAGE = 60;
+  var shelfShown = SHELF_PAGE;
+  var shelfListKey = '';
+  var moreObserver = null;
+  // Which tiles are on screen right now: only their previews animate.
+  var visibleObserver = null;
   var previewObserver = null;
   var saveTimer = 0;
   // A click straight after a drag isn't a tap.
@@ -2879,7 +2888,10 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** A shelf tile, made once per item and kept - its preview drawn when it first scrolls into view. */
+  /**
+   * A shelf tile, made once per item and kept - its preview drawn while it's
+   * near the screen and dropped again once it's gone (see watchPreviews).
+   */
   function tileFor(item) {
     if (tiles[item.id]) {
       return tiles[item.id];
@@ -2899,10 +2911,11 @@ window.MusicHub = window.MusicHub || {};
     var count = el('span', 'part-tile__count');
     count.setAttribute('aria-hidden', 'true');
     node.appendChild(count);
-    var tile = { node: node, preview: preview, tag: tag, count: count, drawn: false, record: null };
+    var tile = { node: node, preview: preview, tag: tag, count: count, drawn: false, record: null, visible: false };
     tiles[item.id] = tile;
     if (previewObserver) {
       previewObserver.observe(node);
+      visibleObserver.observe(node);
     } else {
       drawPreview(tile, item.id);
     }
@@ -2915,14 +2928,58 @@ window.MusicHub = window.MusicHub || {};
     }
     tile.drawn = true;
     tile.record = vinyl.renderPart(id);
-    vinyl.setPlaying(tile.record, false);
     tile.preview.appendChild(tile.record);
+    playPreview(tile);
   }
 
-  /** Draws a tile's preview as it first nears the screen; animates it only while it's in view. */
+  /** A drawn preview animating while its tile is on screen, held still (.vinyl-offscreen) otherwise. */
+  function playPreview(tile) {
+    var on = tile.visible || !visibleObserver;
+    tile.preview.classList.toggle('vinyl-offscreen', !on);
+    if (tile.record) {
+      vinyl.setPlaying(tile.record, on && !reducedMotion());
+    }
+  }
+
+  function undrawPreview(tile) {
+    if (!tile.drawn) {
+      return;
+    }
+    tile.drawn = false;
+    tile.record = null;
+    tile.preview.replaceChildren();
+  }
+
+  /**
+   * Draws a tile's preview as it nears the screen and drops it once it's
+   * gone. Kept, every preview scrolled past held its animations (thousands,
+   * with all the shards), and each one, even paused, slowed every frame
+   * after; drawing one again costs next to nothing.
+   */
   function watchPreviews() {
     if (!window.IntersectionObserver) {
       return;
+    }
+    shelfObservers();
+    // Across 900px the shelf starts or stops scrolling in a box of its own.
+    if (PHONE.addEventListener) {
+      PHONE.addEventListener('change', function () {
+        shelfObservers();
+        renderShelf();
+      });
+    }
+  }
+
+  /**
+   * The previews' and the next page's observers, measured against what
+   * scrolls the shelf - the grid's own box on wide screens, the page on
+   * phones - so their margins reach past its edges: a preview stays drawn a
+   * few rows either side, rather than drawn and dropped with every row.
+   */
+  function shelfObservers() {
+    var root = PHONE.matches ? null : els.grid;
+    if (previewObserver) {
+      previewObserver.disconnect();
     }
     previewObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
@@ -2933,13 +2990,40 @@ window.MusicHub = window.MusicHub || {};
         }
         if (entry.isIntersecting) {
           drawPreview(tile, id);
-        }
-        tile.preview.classList.toggle('vinyl-offscreen', !entry.isIntersecting);
-        if (tile.record) {
-          vinyl.setPlaying(tile.record, entry.isIntersecting && !reducedMotion());
+        } else {
+          undrawPreview(tile);
         }
       });
-    }, { rootMargin: '200px 0px' });
+    }, { root: root, rootMargin: '400px 0px' });
+    // Animating only on screen: a few rows' worth of drawn previews, each
+    // shard's glitter with dozens of animations, all running, cost every frame.
+    if (visibleObserver) {
+      visibleObserver.disconnect();
+    }
+    visibleObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var tile = tiles[entry.target.dataset.id];
+        if (tile) {
+          tile.visible = entry.isIntersecting;
+          playPreview(tile);
+        }
+      });
+    }, { root: root });
+    Object.keys(tiles).forEach(function (id) {
+      previewObserver.observe(tiles[id].node);
+      visibleObserver.observe(tiles[id].node);
+    });
+    // The next page of tiles, once the ones near the end of the shown ones come close.
+    if (moreObserver) {
+      moreObserver.disconnect();
+    }
+    moreObserver = new IntersectionObserver(function (entries) {
+      if (entries.some(function (entry) { return entry.isIntersecting; })) {
+        moreObserver.disconnect();
+        shelfShown += SHELF_PAGE;
+        renderShelf();
+      }
+    }, { root: root, rootMargin: '600px 0px' });
   }
 
   /** A tile's counts, New tag and label, as they stand. */
@@ -3048,7 +3132,13 @@ window.MusicHub = window.MusicHub || {};
         list.unshift(parts.item(STANDARD));
       }
     }
-    var nodes = list.map(function (item) {
+    // A different list (tab, search, trade-up) starts over at its first page.
+    var listKey = trade ? 'trade' : category + '|' + words.join(' ');
+    if (listKey !== shelfListKey) {
+      shelfListKey = listKey;
+      shelfShown = SHELF_PAGE;
+    }
+    var nodes = list.slice(0, shelfShown).map(function (item) {
       var tile = tileFor(item);
       paintTile(tile, item, pressing, use);
       return tile.node;
@@ -3068,6 +3158,17 @@ window.MusicHub = window.MusicHub || {};
         els.grid.insertBefore(node, at || null);
       }
     });
+    // More to come: watched for from a few rows before the end of the shown ones.
+    if (moreObserver) {
+      moreObserver.disconnect();
+      if (list.length > nodes.length) {
+        moreObserver.observe(nodes[Math.max(0, nodes.length - 15)]);
+      }
+    } else if (list.length > nodes.length) {
+      shelfShown = list.length;
+      renderShelf();
+      return;
+    }
 
     els.empty.hidden = anyItems || !!trade || !!words.length;
     var cat = categoryOf(category);
