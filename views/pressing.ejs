@@ -97,10 +97,9 @@
           <!-- The recipe: under the mold on phones, the full width under
                both columns on wide screens. -->
           <section class="recipe" id="recipe" aria-labelledby="recipe-title">
+            <!-- Wide screens show no heading (only screen readers read it). -->
             <div class="recipe__head">
               <h3 class="recipe__title" id="recipe-title">Recipe</h3>
-              <!-- Wide screens: the layers side by side, each over the next. -->
-              <p class="recipe__hint" aria-hidden="true">Top layer on the left</p>
             </div>
             <!-- On phones the recipe folds into this one line ("Recipe · 3 of 6
                  layers") and opens on a tap; pressing.js keeps its text

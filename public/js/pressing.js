@@ -678,12 +678,16 @@ window.MusicHub = window.MusicHub || {};
     status(name + ' back on the shelf');
   }
 
-  /** Moves the part at `slot` / `index` one layer up (+1) or down (-1) in its stack. */
-  function move(slot, index, by) {
+  /**
+   * Moves the part at `slot` / `index` to `to` in its stack (a higher index
+   * is a higher layer) - dropped there with its drag handle, or one layer
+   * at a time with the arrow keys on it.
+   */
+  function moveTo(slot, index, to) {
     var list = draft.recipe[slot];
-    var to = index + by;
     // A new part moves past locked ones; a locked one stays put.
-    if (!list || to < 0 || to >= list.length || isLocked(slot, list[index])) {
+    if (!list || to === index || to < 0 || to >= list.length || isLocked(slot, list[index])) {
+      renderRecipe();
       return;
     }
     var entry = list.splice(index, 1)[0];
@@ -694,16 +698,128 @@ window.MusicHub = window.MusicHub || {};
     sound('clack');
     renderMold();
     renderRecipe();
-    var button = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] [data-move="' + (by > 0 ? 'up' : 'down') + '"]');
-    if (button && !button.disabled) {
-      button.focus();
+    var handle = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] .recipe-row__handle');
+    if (handle) {
+      handle.focus();
     } else {
       var row = els.recipe.querySelector('[data-slot="' + slot + '"][data-index="' + to + '"] .recipe-row__select');
       if (row) {
         row.focus();
       }
     }
-    status(parts.item(entry.part).name + (by > 0 ? ' moved up' : ' moved down'));
+    var top = list.length - to;
+    status(parts.item(entry.part).name + (to > index ? ' moved up' : ' moved down') + ', ' + ordinal(top) + ' from the top of its stack');
+  }
+
+  function ordinal(n) {
+    return ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n - 1] || n + 'th';
+  }
+
+  /* ------------------------------------------- the recipe: dragging */
+
+  // A recipe card being dragged by its handle: { pointer, row, slot, from,
+  // grab, horizontal }. Only within its own stack (effects always lie over
+  // shards, shards over patterns); the others dim while it moves.
+  var sorting = null;
+
+  function axis(rect, horizontal) {
+    return horizontal ? { start: rect.left, size: rect.width } : { start: rect.top, size: rect.height };
+  }
+
+  function stackRows(slot) {
+    return Array.prototype.filter.call(els.recipe.children, function (row) {
+      return row.dataset.slot === slot;
+    });
+  }
+
+  function onHandleDown(event) {
+    var handle = event.target.closest('.recipe-row__handle');
+    if (!handle || event.button !== 0 || trading || sorting) {
+      return;
+    }
+    event.preventDefault();
+    var row = handle.closest('.recipe-row');
+    var horizontal = window.getComputedStyle(els.recipe).flexDirection === 'row';
+    var pos = horizontal ? event.clientX : event.clientY;
+    sorting = {
+      pointer: event.pointerId,
+      handle: handle,
+      row: row,
+      slot: row.dataset.slot,
+      from: Number(row.dataset.index),
+      grab: pos - axis(row.getBoundingClientRect(), horizontal).start,
+      horizontal: horizontal,
+    };
+    handle.setPointerCapture(event.pointerId);
+    handle.focus({ preventScroll: true });
+    row.classList.add('recipe-row--dragging');
+    els.recipe.classList.add('recipe__list--sorting');
+    els.recipe.dataset.sorting = sorting.slot;
+  }
+
+  function onHandleMove(event) {
+    if (!sorting || event.pointerId !== sorting.pointer) {
+      return;
+    }
+    var row = sorting.row;
+    var horizontal = sorting.horizontal;
+    var pos = (horizontal ? event.clientX : event.clientY) - sorting.grab;
+    var rows = stackRows(sorting.slot);
+    var at = rows.indexOf(row);
+    var size = axis(row.getBoundingClientRect(), horizontal).size;
+    // Past the middle of the card before it (or after it): change places.
+    var before = rows[at - 1];
+    var after = rows[at + 1];
+    if (before) {
+      var b = axis(before.getBoundingClientRect(), horizontal);
+      if (pos < b.start + b.size / 2) {
+        els.recipe.insertBefore(row, before);
+      }
+    }
+    if (after && row.nextElementSibling === after) {
+      var a = axis(after.getBoundingClientRect(), horizontal);
+      if (pos + size > a.start + a.size / 2) {
+        els.recipe.insertBefore(row, after.nextElementSibling);
+      }
+    }
+    // The card follows the pointer from wherever it sits in the list now.
+    row.style.translate = '0 0';
+    var home = axis(row.getBoundingClientRect(), horizontal).start;
+    var shift = Math.round(pos - home);
+    row.style.translate = horizontal ? shift + 'px 0' : '0 ' + shift + 'px';
+  }
+
+  function onHandleUp(event) {
+    if (!sorting || event.pointerId !== sorting.pointer) {
+      return;
+    }
+    var done = sorting;
+    sorting = null;
+    els.recipe.classList.remove('recipe__list--sorting');
+    delete els.recipe.dataset.sorting;
+    var rows = stackRows(done.slot);
+    // The list shows the top layer first, so its first card is the stack's last.
+    var to = rows.length - 1 - rows.indexOf(done.row);
+    if (event.type === 'pointercancel') {
+      to = done.from;
+    }
+    moveTo(done.slot, done.from, to);
+  }
+
+  /** Arrow keys on a handle: ← / ↑ a layer up, → / ↓ a layer down. */
+  function onHandleKey(event) {
+    var handle = event.target.closest('.recipe-row__handle');
+    var by = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[event.key];
+    if (!handle || !by || trading) {
+      return;
+    }
+    event.preventDefault();
+    var row = handle.closest('.recipe-row');
+    var index = Number(row.dataset.index);
+    var list = draft.recipe[row.dataset.slot];
+    if (index + by >= 0 && index + by < list.length) {
+      moveTo(row.dataset.slot, index, index + by);
+    }
   }
 
   /** Ticks for every multiple of STEP passed between two angles. */
@@ -953,8 +1069,7 @@ window.MusicHub = window.MusicHub || {};
   var ICONS = {
     left: '<path d="M3 12a9 9 0 1 0 3-6.7" /><polyline points="3 3 3 8 8 8" />',
     right: '<path d="M21 12a9 9 0 1 1-3-6.7" /><polyline points="21 3 21 8 16 8" />',
-    up: '<line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" />',
-    down: '<line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" />',
+    handle: '<line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />',
     remove: '<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />',
   };
@@ -1024,13 +1139,16 @@ window.MusicHub = window.MusicHub || {};
       tools.appendChild(iconButton('Turn ' + item.name + ' left', ICONS.left, { 'data-turn': '-1' }));
       tools.appendChild(iconButton('Turn ' + item.name + ' right', ICONS.right, { 'data-turn': '1' }));
     }
-    if (slot !== 'base') {
-      var up = iconButton('Move ' + item.name + ' up a layer', ICONS.up, { 'data-move': 'up' });
-      up.disabled = index >= draft.recipe[slot].length - 1;
-      var down = iconButton('Move ' + item.name + ' down a layer', ICONS.down, { 'data-move': 'down' });
-      down.disabled = index <= 0;
-      tools.appendChild(up);
-      tools.appendChild(down);
+    // A handle to drag it to another place in its stack - only where
+    // there's another part of its kind to change places with.
+    if (slot !== 'base' && draft.recipe[slot].length > 1) {
+      var handle = el('button', 'recipe-row__handle');
+      handle.type = 'button';
+      handle.setAttribute('aria-label', 'Move ' + item.name + ': drag, or use the arrow keys');
+      handle.title = 'Drag to change its layer';
+      handle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        + 'aria-hidden="true">' + ICONS.handle + '</svg>';
+      row.appendChild(handle);
     }
     if (!item.standard) {
       actions.appendChild(iconButton('Send ' + item.name + ' back to the shelf', ICONS.remove, { 'data-remove': '' }));
@@ -1044,7 +1162,7 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * The recipe: everything placed, top layer first, the base last - on
-   * wide screens side by side, each card lying over the next one. Its
+   * wide screens side by side, numbered. Its
    * title counts the layers against MAX_PARTS (Standard Black isn't one).
    */
   function renderRecipe() {
@@ -1059,9 +1177,6 @@ window.MusicHub = window.MusicHub || {};
     if (!empty) {
       rows.push(recipeRow('base', 0));
     }
-    rows.forEach(function (row, i) {
-      row.style.zIndex = String(rows.length - i);
-    });
     els.recipe.replaceChildren.apply(els.recipe, rows);
     els.recipeEmpty.hidden = !empty;
     var count = partCount(recipe);
@@ -1117,8 +1232,7 @@ window.MusicHub = window.MusicHub || {};
       removeAt(slot, index);
       return;
     }
-    if (button.dataset.move) {
-      move(slot, index, button.dataset.move === 'up' ? 1 : -1);
+    if (button.classList.contains('recipe-row__handle')) {
       return;
     }
     if (button.dataset.turn) {
@@ -3254,6 +3368,11 @@ window.MusicHub = window.MusicHub || {};
       }
     });
     els.recipe.addEventListener('click', onRecipeClick);
+    els.recipe.addEventListener('pointerdown', onHandleDown);
+    els.recipe.addEventListener('pointermove', onHandleMove);
+    els.recipe.addEventListener('pointerup', onHandleUp);
+    els.recipe.addEventListener('pointercancel', onHandleUp);
+    els.recipe.addEventListener('keydown', onHandleKey);
     els.remix.addEventListener('click', remix);
     els.clear.addEventListener('click', clearMold);
 
