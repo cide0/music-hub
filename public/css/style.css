@@ -8327,8 +8327,7 @@ button.turntable__power:focus-visible {
 }
 
 .recipe-row--base .recipe-row__layer {
-  background-color: var(--color-surface-raised);
-  color: var(--color-text-muted);
+  visibility: hidden;
 }
 
 /* A card that can change places with the others (pressing.js): the hand

@@ -1189,8 +1189,8 @@ window.MusicHub = window.MusicHub || {};
   }
 
   /**
-   * One row of the recipe: its layer (1 the top one, the base marked
-   * "Base"), preview, name, and what can be done with it.
+   * One row of the recipe: its layer (1 the top one, none on the base),
+   * preview, name, and what can be done with it.
    */
   function recipeRow(slot, index, layer) {
     var entry = entryAt(slot, index);
@@ -1199,7 +1199,9 @@ window.MusicHub = window.MusicHub || {};
       + (slot === 'base' ? ' recipe-row--base' : ''));
     row.dataset.slot = slot;
     row.dataset.index = String(index);
-    var badge = el('span', 'recipe-row__layer', slot === 'base' ? 'Base' : String(layer));
+    // The base's corner stays empty (its badge kept, unseen, so a phone's
+    // rows still line up).
+    var badge = el('span', 'recipe-row__layer', slot === 'base' ? '' : String(layer));
     badge.setAttribute('aria-hidden', 'true');
     row.appendChild(badge);
     var isSelected = !!(selected && selected.slot === slot && selected.index === index);
