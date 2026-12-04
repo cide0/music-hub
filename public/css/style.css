@@ -7966,7 +7966,7 @@ button.turntable__power:focus-visible {
    recipe in view. Stacked (mold, recipe, panel) where the navbar folds
    into the hamburger. */
 .pressing__layout {
-  --mold-size: clamp(280px, 100svh - 40rem, 440px);
+  --mold-size: clamp(280px, 100svh - 36.375rem, 520px);
   display: grid;
   grid-template-columns: minmax(0, var(--mold-size)) minmax(0, 1fr);
   grid-template-areas:
@@ -8001,7 +8001,7 @@ button.turntable__power:focus-visible {
 .mold {
   position: relative;
   width: 100%;
-  max-width: 440px;
+  max-width: 520px;
   aspect-ratio: 1;
   margin: 0 auto;
   border-radius: 50%;
@@ -8103,7 +8103,7 @@ button.turntable__power:focus-visible {
 
 .mold__outline {
   fill: none;
-  stroke: var(--color-text);
+  stroke: var(--color-purple-300);
   stroke-width: 2;
   stroke-dasharray: 6 4;
   filter: drop-shadow(0 0 3px var(--color-accent));
@@ -8140,22 +8140,42 @@ button.turntable__power:focus-visible {
   text-align: center;
 }
 
-.mold__tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-/* Press vinyl and, when the coins don't reach, why not. */
+/* Remix and Clear - round, like the clear buttons on every other page,
+   their names in the tooltip - and Press vinyl beside them; when the coins
+   don't reach, why not under the row. */
 .press {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
-.press__button {
-  width: 100%;
+.mold__tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.mold__tool {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  background-color: var(--color-surface);
+}
+
+.mold__tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mold__tools .press__button {
+  min-width: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+  white-space: nowrap;
 }
 
 .press__button .price {
@@ -9823,6 +9843,7 @@ button.turntable__power:focus-visible {
 
 .press-dock .press__button {
   display: flex;
+  width: 100%;
   justify-content: center;
   align-items: center;
   gap: 0.25rem;
@@ -10044,10 +10065,6 @@ button.turntable__power:focus-visible {
 
   .pressing-card__actions .button {
     flex: 1 1 100%;
-    min-height: 44px;
-  }
-
-  .mold__tools .icon-button {
     min-height: 44px;
   }
 }
