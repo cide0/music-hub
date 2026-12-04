@@ -8812,6 +8812,16 @@ button.recipe-row__layer::before {
   gap: 0.625rem;
 }
 
+/* Picking a tile (or a pressing) redraws the whole list in place
+   (pressing.js's renderShelf / renderPressings): the browser's scroll
+   anchoring would take that for content moving and scroll the list up a
+   little with every click. Nothing in them moves, so they - and the page
+   around them, on phones - keep their scroll as it is. */
+.shelf__grid,
+.pressings__list {
+  overflow-anchor: none;
+}
+
 /*
  * Wide screens: the panel is exactly as tall as the mold's column beside
  * it (about three rows of tiles) - its own content never sizes the row
