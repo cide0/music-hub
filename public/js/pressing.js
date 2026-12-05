@@ -2529,7 +2529,8 @@ window.MusicHub = window.MusicHub || {};
         return path;
       });
       els.pressFlash.style.opacity = '1';
-      animate(els.pressGlow, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
+      // Gone before the rising plate grows out over it (it's drawn over the plate).
+      animate(els.pressGlow, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
       animate(els.pressNeedle, [{ transform: 'rotate(106deg)' }, { transform: 'rotate(-120deg)' }],
         { duration: 1000, easing: 'ease-in-out' });
       animate(els.pressPlate, [
