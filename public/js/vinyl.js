@@ -5406,12 +5406,12 @@ window.MusicHub = window.MusicHub || {};
     svg.classList.add('vinyl__glitter');
     var shades = [darker(color, 38), darker(color, 12), color, lighter(color, 38), lighter(color, 78)];
     var paths = shades.map(function () { return []; });
-    var flakes = count || 1100;
+    var flakes = count || 500;
     // Glitter dust: specks too fine to make out, in the colour and paler,
     // so the record shimmers between the flakes. Shapes, not noise: noise
     // cut this sharp comes out different at every scale, so a card's
     // backdrop would jump when its hover lift settles.
-    [[color, 1100, 0.6], [lighter(color, 60), 500, 0.75]].forEach(function (dust) {
+    [[color, 500, 0.6], [lighter(color, 60), 220, 0.75]].forEach(function (dust) {
       var d = '';
       for (var k = 0; k < dust[1]; k++) {
         var side = between(random, 0.35, 0.7).toFixed(2);
@@ -5460,7 +5460,7 @@ window.MusicHub = window.MusicHub || {};
     var bright = lighter(color, 85);
     // Flakes that flash as the light catches them.
     if (animate) {
-      for (var s = 0; s < 28; s++) {
+      for (var s = 0; s < 12; s++) {
         var flash = svgNode('path', {
           d: shape(corners(between(random, 2, 198), between(random, 2, 198), between(random, 1, 1.8), 6, random() * Math.PI)),
           class: 'vinyl__flash',
@@ -5475,7 +5475,7 @@ window.MusicHub = window.MusicHub || {};
 
     // The glints: a soft halo, a long four-pointed star and a short one
     // across it.
-    for (var g = 0; g < 9; g++) {
+    for (var g = 0; g < 4; g++) {
       var gx = between(random, 8, 192);
       var gy = between(random, 8, 192);
       var reach = between(random, 3.5, 7);
