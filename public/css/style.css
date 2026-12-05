@@ -10040,8 +10040,10 @@ body:has(.pressing) {
 /* The steel press plate, two rings machined round its ram - out of
    sight until it drops onto the mold. */
 .press-machine__plate {
-  width: 116%;
-  height: 116%;
+  /* A little wider than the mold round the record (112% of the record's
+     area is about 102% of the mold), not covering it far past its edge. */
+  width: 112%;
+  height: 112%;
   border: 3px solid var(--press-steel-dark);
   border-radius: 50%;
   box-sizing: border-box;
@@ -10075,7 +10077,7 @@ body:has(.pressing) {
 
 /* The steam vents: two holes bored into the plate's rim, left and right,
    a faint heat glowing deep inside. At 4.3% / 95.7% of the plate, which
-   is -3% / 103% of the mold - where the steam jets start. */
+   is -1.2% / 101.2% of the press - where the steam jets start. */
 .press-machine__vent {
   position: absolute;
   top: 50%;
@@ -10207,11 +10209,11 @@ body:has(.pressing) {
 }
 
 .press-machine__steam--left {
-  left: -3%;
+  left: -1.2%;
 }
 
 .press-machine__steam--right {
-  left: 103%;
+  left: 101.2%;
 }
 
 .press-machine__puff {
