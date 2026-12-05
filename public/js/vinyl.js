@@ -207,7 +207,9 @@ window.MusicHub = window.MusicHub || {};
         ring + ' ' + (to - 0.8).toFixed(1) + '%', gap + ' ' + to.toFixed(1) + '%');
     }
     stops.push(gap + ' 100%');
-    return 'radial-gradient(circle closest-side at 50% 50%, ' + stops.join(', ') + ')';
+    // Farthest-side: on the round record the same as its edge; on a wide
+    // card's backdrop the rings reach across it instead of a small target.
+    return 'radial-gradient(circle farthest-side at 50% 50%, ' + stops.join(', ') + ')';
   }
 
   /** A small seeded random generator (mulberry32 over an FNV-1a hash). */
