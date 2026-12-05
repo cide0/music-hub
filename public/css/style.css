@@ -10039,24 +10039,14 @@ body:has(.pressing) {
     0 0 48px 18px color-mix(in srgb, var(--press-hot) 50%, transparent);
   transform: translate(-50%, calc(-50% + 5px));
   pointer-events: none;
-  /* Not over the ram's rod where it rises off the plate's far edge: the
-     top half has a gap ±13% of the plate wide round the middle (the
-     masks reach 70px past the box, over the glow; 13% of the plate is
-     13% of the mask less 18px). */
-  -webkit-mask:
-    linear-gradient(90deg, var(--color-black) calc(37% + 16px), transparent calc(37% + 19px),
-      transparent calc(63% - 19px), var(--color-black) calc(63% - 16px))
-      left -70px top -70px / calc(100% + 140px) calc(50% + 70px) no-repeat,
-    linear-gradient(var(--color-black), var(--color-black))
-      left -70px bottom -70px / calc(100% + 140px) calc(50% + 70px) no-repeat;
-  mask:
-    linear-gradient(90deg, var(--color-black) calc(37% + 16px), transparent calc(37% + 19px),
-      transparent calc(63% - 19px), var(--color-black) calc(63% - 16px))
-      left -70px top -70px / calc(100% + 140px) calc(50% + 70px) no-repeat,
-    linear-gradient(var(--color-black), var(--color-black))
-      left -70px bottom -70px / calc(100% + 140px) calc(50% + 70px) no-repeat;
-  -webkit-mask-clip: no-clip;
-  mask-clip: no-clip;
+  /* Not over the ram's rod where it rises off the plate's far edge: cut
+     out where the rod is on screen. The rod (22% of the plate) widens
+     towards the camera, its edges straight lines up the screen - ±11% of
+     the plate at the plate's middle, ±13.4% 100px above its edge (seen
+     from 1600px in front, .press-machine) - so the cut is that wedge,
+     from the middle (where the plate covers the glow anyway) up. */
+  clip-path: polygon(-100px -100px, 36.6% -100px, 39% 50%, 61% 50%, 63.4% -100px,
+    calc(100% + 100px) -100px, calc(100% + 100px) calc(100% + 100px), -100px calc(100% + 100px));
 }
 
 /* The steel press plate, two rings machined round its ram - out of
