@@ -8338,6 +8338,14 @@ button.turntable__power:focus-visible {
   animation-play-state: running;
 }
 
+/* Kept on its own layer all along: otherwise the coast back upright after
+   a stop (pressing.js settleSpin) drops it off the layer and its paused
+   spin puts it back, and the record snaps to the pixel grid differently
+   each time - its middle twitching up a pixel and back. */
+.mold__record .vinyl__disc {
+  will-change: transform;
+}
+
 /* A selected part's outline can't follow it round: hidden while it spins,
    and while it coasts back upright after a stop (pressing.js). */
 .mold--spinning .mold__overlay,
