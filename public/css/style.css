@@ -8119,32 +8119,6 @@ button.turntable__power:focus-visible {
   margin-bottom: 0;
 }
 
-/* The mold with Undo and Redo in the top corners of its square, beside
-   the round bed (pressing.js) - outside the mold itself, so its drags
-   never start on them. Under the press while it plays (.mold--pressing
-   is z-index 2). */
-.mold-stage {
-  position: relative;
-  width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-}
-
-.mold-stage__undo,
-.mold-stage__redo {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-}
-
-.mold-stage__undo {
-  left: 0;
-}
-
-.mold-stage__redo {
-  right: 0;
-}
-
 /* The mold: a round press bed, the record as it's built lying in it. */
 .mold {
   position: relative;
@@ -8306,17 +8280,9 @@ button.turntable__power:focus-visible {
   80% { translate: 2px 0; }
 }
 
-.mold__message {
-  margin: 0;
-  color: var(--color-warning);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-align: center;
-}
-
-/* Remix and Clear - round, like the clear buttons on every other page,
-   their names in the tooltip - and Press vinyl beside them; when the coins
-   don't reach, why not under the row. */
+/* Undo, Redo, Remix and Clear - round, like the clear buttons on every
+   other page, their names in the tooltip - and Press vinyl beside them;
+   when the coins don't reach, why not under the row. */
 .press {
   display: flex;
   flex-direction: column;
@@ -10505,9 +10471,7 @@ body:has(.pressing) {
   }
 
   /* As wide as the screen (max 440px) - but in landscape no taller than
-     it, under the navbar, so the whole record stays in view. Undo and
-     Redo stay in its corners. */
-  .mold-stage,
+     it, under the navbar, so the whole record stays in view. */
   .mold {
     max-width: max(240px, min(440px, 100svh - 6rem));
   }
@@ -10739,6 +10703,19 @@ body:has(.pressing) {
 
   .mold-result__actions .button {
     flex: 1 1 100%;
+  }
+
+  /* Undo, Redo, Remix, Clear and Spin don't leave Press vinyl room
+     beside them: the round ones in a row, Press vinyl the full width
+     under it. */
+  .mold__tools {
+    flex-wrap: wrap;
+  }
+
+  .mold__tools .press__button {
+    order: 1;
+    flex: 1 1 100%;
+    min-height: 48px;
   }
 
   .press-dialog .unbox__actions .button {

@@ -1012,16 +1012,12 @@ window.MusicHub = window.MusicHub || {};
   var messageTimer = 0;
 
   /**
-   * A drop refused: the mold (or `node`) shakes, two buzzes, and why -
-   * shown and read out; `options.quiet`: only read out, nothing shown.
+   * A drop refused: the mold (or `node`) shakes and two buzzes - nothing
+   * shown, why only read out to screen readers.
    */
-  function refuse(text, node, options) {
+  function refuse(text, node) {
     sound('refused');
-    if (options && options.quiet) {
-      status(text);
-    } else {
-      MusicHub.notice.flash(els.message, text);
-    }
+    status(text);
     var target = node || els.mold;
     if (!reducedMotion()) {
       target.classList.remove('is-shaking');
@@ -1072,8 +1068,7 @@ window.MusicHub = window.MusicHub || {};
     }
     // The base never counts: a new one only swaps the one there.
     if (slot !== 'base' && layerCount(recipe) >= MAX_PARTS) {
-      // Past the limit: only the buzz and the shake (read out, not shown).
-      refuse(MAX_PARTS + ' layers max', null, { quiet: true });
+      refuse(MAX_PARTS + ' layers max');
       return;
     }
     if (slot === 'base') {
@@ -4682,7 +4677,7 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     [
-      ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
+      ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'],
       ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['spin', 'mold-spin'],
       ['undo', 'mold-undo'], ['redo', 'mold-redo'],
       ['moldName', 'mold-name'], ['moldNameText', 'mold-name-text'], ['moldNameField', 'mold-name-field'],
