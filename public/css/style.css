@@ -8054,23 +8054,16 @@ button.turntable__power:focus-visible {
   display: inline-flex;
 }
 
-/* Lit while an item flies to it (vinyl-parts.js): the Pressing tab - the
-   hamburger button on phones - looks selected for a moment, fading in
-   and out, so it's clear where the item goes. The gold navbar has its
-   own selected look (below, with .navbar__tab--active). */
-.item-target--fade {
-  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
-}
-
-.navbar__tab.item-target--lit,
-.navbar__toggle.item-target--lit {
-  border-color: var(--color-primary);
-  background-color: var(--color-primary);
-  color: var(--color-text);
+/* An item landing on it (vinyl-parts.js): the Pressing tab - the
+   hamburger button on phones - pops, its text a size bigger and brighter
+   for a moment, like the Pressing page's own tabs (pressing-tab-pop). */
+.item-target--pop {
+  animation: pressing-tab-pop 0.45s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .item-flight__sparkle {
+  .item-flight__sparkle,
+  .item-target--pop {
     animation: none;
   }
 }
@@ -11094,7 +11087,7 @@ body:has(.pressing) {
   color: transparent;
 }
 
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .item-target--lit, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
   animation: name-gold-shine 2.6s ease-in-out infinite;
 }
 
@@ -11121,7 +11114,7 @@ body:has(.pressing) {
    turning from the moment the pointer is on it. No glow behind it. */
 /* The Daily Spin's wheel, while a spin is waiting, too - and the refresh
    until the followed artists are first fetched. */
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty) {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty) {
   border-color: transparent;
   background:
     linear-gradient(var(--navbar-gold-fill), var(--navbar-gold-fill)) padding-box,
@@ -11139,7 +11132,7 @@ body:has(.pressing) {
   animation: name-border-turn 2.4s linear infinite;
 }
 
-:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings) {
+:is(:root[data-navbar-style="gold"] .navbar, .navbar-preview[data-navbar-style="gold"]) :is(.navbar__tab--active, .navbar__settings--active, .navbar-preview__settings) {
   --navbar-gold-fill: color-mix(in srgb, var(--rarity-gold) 26%, var(--color-black));
   border-width: 2px;
 }
@@ -11284,8 +11277,8 @@ body:has(.pressing) {
   :root[data-navbar-style] .navbar::before,
   .navbar-preview[data-navbar-style]::before,
   :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab, .navbar__menu-item, .icon-button, .navbar__login, .navbar__coins, .navbar__brand):hover:not(:disabled)::before,
-  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .item-target--lit, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty),
-  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab--active, .item-target--lit, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
+  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .icon-button:hover:not(:disabled):not([aria-disabled='true']), .navbar__tab--active, .navbar__settings--active, .navbar-preview__settings, .navbar__wheel--ready, .navbar__refresh--empty),
+  :is(:root[data-navbar-style] .navbar, .navbar-preview[data-navbar-style]) :is(.navbar__tab--active, .navbar__tab:hover, .navbar__dropdown-toggle[aria-expanded='true'], .navbar__menu-item:is(:hover, :focus-visible), .navbar__brand:hover) .navbar__label {
     animation: none;
   }
 }

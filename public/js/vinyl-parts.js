@@ -65,7 +65,9 @@
  *   item(id)                           the catalog entry for an id (Standard Black
  *                                      included), or null for an unknown id
  *   roll(random?)                      a random item id: a shard SHARD_ODDS of the
- *                                      time, else a part, uniform within each group.
+ *                                      time, else a part (never the solid Black
+ *                                      base, the same as Standard Black), uniform
+ *                                      within each group.
  *                                      `random` defaults to Math.random.
  *   SHARD_ODDS                         0.15
  *   STANDARD_BLACK                     'base:standard:black'
@@ -332,9 +334,17 @@ window.MusicHub = window.MusicHub || {};
     return Object.prototype.hasOwnProperty.call(BY_ID, id) ? BY_ID[id] : null;
   }
 
+  // What can drop: every part but the solid Black base - Standard Black,
+  // always there without being earned, is the same record. Copies of it
+  // earned before stay usable (it's still in the catalog).
+  var NO_DROP = { 'base:solid:black': true };
+  var DROPS = PARTS.filter(function (part) {
+    return !NO_DROP[part.id];
+  });
+
   function roll(random) {
     var next = random || Math.random;
-    var group = next() < SHARD_ODDS ? SHARDS : PARTS;
+    var group = next() < SHARD_ODDS ? SHARDS : DROPS;
     return group[Math.min(group.length - 1, Math.floor(next() * group.length))].id;
   }
 
@@ -361,11 +371,6 @@ window.MusicHub = window.MusicHub || {};
   var COINS_LEAD_MS = 1000;
   // The backfill's card stays up this long, the items streaming out of it.
   var SUMMARY_MS = 2600;
-  // What the items fly to stays lit this long after the last one lands
-  // (or, with no flight, this long in all), then fades out over FADE_MS.
-  var LIT_AFTER_MS = 500;
-  var LIT_STILL_MS = 1200;
-  var FADE_MS = 300;
 
   // Flights take turns: items from different sources at once fly one after another.
   var queue = Promise.resolve();
@@ -431,45 +436,29 @@ window.MusicHub = window.MusicHub || {};
     return id;
   }
 
-  /* ---------------------------------------------------------------- hop */
+  /* ---------------------------------------------------------------- pop */
 
-  /** A little hop of what the items fly to as one lands. */
-  function bump(target) {
-    if (reducedMotion() || !target || !target.animate) {
-      return;
-    }
-    if (target.itemHop && target.itemHop.playState === 'running') {
-      return;
-    }
-    target.itemHop = target.animate(
-      [{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }],
-      { duration: 260, easing: 'ease-out' },
-    );
-  }
+  // The pop's length (.item-target--pop in style.css).
+  var POP_MS = 450;
 
   /**
-   * Lights `node` - and any copy of it lifted over a modal - as if it were
-   * the selected tab (.item-target--lit), fading in. A later flight keeps
-   * it lit rather than letting an earlier one switch it off.
+   * What the items fly to - and any copy of it lifted over a modal - pops
+   * as one lands: its text briefly a size bigger and brighter, like the
+   * Pressing page's tabs (.item-target--pop), started over by the next.
    */
-  function light(node) {
-    var nodes = [node].concat(Array.prototype.slice.call(document.querySelectorAll('.item-target--lifted')));
-    nodes.forEach(function (each) {
-      window.clearTimeout(each.itemUnlight);
-      window.clearTimeout(each.itemUnfade);
-      each.classList.add('item-target--fade', 'item-target--lit');
+  function pop(node) {
+    if (reducedMotion() || !node) {
+      return;
+    }
+    [node].concat(Array.prototype.slice.call(document.querySelectorAll('.item-target--lifted'))).forEach(function (each) {
+      window.clearTimeout(each.itemUnpop);
+      each.classList.remove('item-target--pop');
+      void each.offsetWidth;
+      each.classList.add('item-target--pop');
+      each.itemUnpop = window.setTimeout(function () {
+        each.classList.remove('item-target--pop');
+      }, POP_MS);
     });
-  }
-
-  /** Lets `node` fade back `after` ms from now. */
-  function unlight(node, after) {
-    window.clearTimeout(node.itemUnlight);
-    node.itemUnlight = window.setTimeout(function () {
-      node.classList.remove('item-target--lit');
-      node.itemUnfade = window.setTimeout(function () {
-        node.classList.remove('item-target--fade');
-      }, FADE_MS);
-    }, after);
   }
 
   /* ---------------------------------------------------------- announcing */
@@ -744,7 +733,6 @@ window.MusicHub = window.MusicHub || {};
     var path = wallet.flightPath(start, goal, 60);
     var duration = ITEM_FLY_MS;
     var end = 26 / from.width;
-    light(to);
     return new Promise(function (resolve) {
       var begun = null;
       function frame(now) {
@@ -768,8 +756,7 @@ window.MusicHub = window.MusicHub || {};
           return;
         }
         node.remove();
-        bump(to);
-        unlight(to, LIT_AFTER_MS);
+        pop(to);
         if (MusicHub.sfx && MusicHub.sfx.pressing) {
           MusicHub.sfx.pressing.land();
         }
@@ -824,11 +811,8 @@ window.MusicHub = window.MusicHub || {};
     var layer = usableLayer(options.layer);
     var cards = ids.slice(0, MAX_STREAM_CARDS);
     if (reducedMotion() || !to || !document.body.animate) {
-      // No flight: just the chime, and the tab lit for a moment.
-      if (to) {
-        light(to);
-        unlight(to, LIT_STILL_MS);
-      }
+      // No flight: just the chime (and the pop, unless motion is reduced).
+      pop(to);
       itemSound(ids[0], 0, silent);
       return Promise.resolve();
     }
@@ -846,17 +830,12 @@ window.MusicHub = window.MusicHub || {};
     }
     return Promise.all(cards.map(function (id, index) {
       return wait(offset + index * STREAM_GAP_MS).then(function () {
-        if (index === 0) {
-          light(to);
-        }
         itemSound(id, ITEM_FLY_MS, silent);
         return flyCard(id, from, goal, layer);
       }).then(function () {
-        bump(to);
-        Array.prototype.forEach.call(document.querySelectorAll('.item-target--lifted'), bump);
+        pop(to);
       });
     })).then(function () {
-      unlight(to, LIT_AFTER_MS);
       letGo();
     });
   }
