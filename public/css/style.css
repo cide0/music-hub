@@ -9816,6 +9816,11 @@ body:has(.pressing) {
 
 /* The press bed: the record's place, everything else stacked over it. */
 .press-machine {
+  /* The press plate's size, of the record's area (.press-machine__plate):
+     a little wider than the mold round the record (112% is about 102% of
+     the mold), not covering it far past its edge. The heat's glow hugs
+     its edge (.press-machine__glow). */
+  --press-plate-size: 112%;
   position: absolute;
   inset: 4.5%;
   /* The camera for the plate and its ram (pressing.js's CAMERA has the
@@ -10024,10 +10029,11 @@ body:has(.pressing) {
   translate: -50% -50%;
 }
 
-/* The heat glowing out from under the plate while it presses. */
+/* The heat glowing out from under the plate while it presses: right
+   round its edge, the plate's own size. */
 .press-machine__glow {
-  width: 124%;
-  height: 124%;
+  width: var(--press-plate-size);
+  height: var(--press-plate-size);
   border-radius: 50%;
   opacity: 0;
   box-shadow:
@@ -10040,10 +10046,8 @@ body:has(.pressing) {
 /* The steel press plate, two rings machined round its ram - out of
    sight until it drops onto the mold. */
 .press-machine__plate {
-  /* A little wider than the mold round the record (112% of the record's
-     area is about 102% of the mold), not covering it far past its edge. */
-  width: 112%;
-  height: 112%;
+  width: var(--press-plate-size);
+  height: var(--press-plate-size);
   border: 3px solid var(--press-steel-dark);
   border-radius: 50%;
   box-sizing: border-box;
