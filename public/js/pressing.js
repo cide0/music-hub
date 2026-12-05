@@ -24,7 +24,7 @@
  * later, Press onto an album) under it in place of the tools until the
  * record is kept - also by going on building. Your pressings lists those
  * records (rename, Press onto an album); a click on one loads it into the
- * mold (`editing`): its parts locked, new ones added on top, Press again
+ * mold (`editing`): its parts locked, new ones added on top, Press vinyl
  * updating the same record. Nothing about that is stored until it's
  * pressed, so the added parts are back on the shelf once it's left - and
  * the stored new-vinyl draft is never touched meanwhile.
@@ -2114,17 +2114,16 @@ window.MusicHub = window.MusicHub || {};
 
   /**
    * Press vinyl: needs a part from the shelf and PRESS_PRICE coins - on a
-   * loaded pressed record (Press again), a part added to it.
+   * loaded pressed record, a part added to it. Its label is always "Press
+   * vinyl for", updating a pressed record too.
    */
   function renderPress() {
     var short = wallet.balance() < PRESS_PRICE;
     els.press.classList.toggle('press--short', short);
     els.pressShort.hidden = !short;
-    els.pressLabel.textContent = editing ? 'Press again for' : 'Press vinyl for';
     els.pressButton.disabled = short || (editing ? !hasNewParts() : isEmpty(draft.recipe)) || trading || pressBusy || !!pressed;
     // The phones' copy stuck to the bottom of the screen, in step with it.
     els.pressDock.classList.toggle('press--short', short);
-    els.pressDockLabel.textContent = els.pressLabel.textContent;
     els.pressDockButton.disabled = els.pressButton.disabled;
     renderHistory();
   }
@@ -4344,7 +4343,7 @@ window.MusicHub = window.MusicHub || {};
       selected = null;
       resetHistory();
       renderAll();
-      status('Editing ' + record.name + ': add parts from the shelf, then Press again');
+      status('Editing ' + record.name + ': add parts from the shelf, then Press vinyl');
     }
     showMold();
   }
@@ -4685,7 +4684,7 @@ window.MusicHub = window.MusicHub || {};
       ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
       ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],
       ['recipeSection', 'recipe'], ['recipeToggle', 'recipe-toggle'], ['recipeToggleText', 'recipe-toggle-text'],
-      ['pressDock', 'press-dock'], ['pressDockButton', 'press-dock-button'], ['pressDockLabel', 'press-dock-label'],
+      ['pressDock', 'press-dock'], ['pressDockButton', 'press-dock-button'],
       ['tabShelf', 'tab-shelf'], ['tabPressings', 'tab-pressings'], ['panelShelf', 'panel-shelf'],
       ['panelPressings', 'panel-pressings'], ['pressingsEmpty', 'pressings-empty'],
       ['pressingsSearchBox', 'pressings-search-box'], ['pressingsSearch', 'pressings-search'],
@@ -4695,7 +4694,7 @@ window.MusicHub = window.MusicHub || {};
       ['tradeOpen', 'trade-open'], ['tradeNeeds', 'trade-needs'], ['trade', 'trade'], ['stage', 'trade-stage'],
       ['tradeSlots', 'trade-slots'], ['tradeAuto', 'trade-auto'], ['tradeCancel', 'trade-cancel'], ['tradeGo', 'trade-go'],
       ['empty', 'shelf-empty'], ['noMatch', 'shelf-no-match'], ['grid', 'shelf-grid'],
-      ['moldTitle', 'mold-title'], ['pressLabel', 'press-label'],
+      ['moldTitle', 'mold-title'],
       ['pressingsList', 'pressings-list'],
       ['pressMelt', 'press-melt'], ['pressDisc', 'press-disc'], ['pressRecord', 'press-record'], ['pressHeat', 'press-heat'],
       ['pressSheen', 'press-sheen'], ['pressFlash', 'press-flash'], ['pressFlashRing', 'press-flash-ring'],

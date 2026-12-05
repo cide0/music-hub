@@ -132,7 +132,7 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      its New labels, trading up, the press and Your
                      pressings in store.pressing.pressings - renaming,
                      loading one into the mold to add parts, kept in
-                     memory only until Press again - and pressing one
+                     memory only until pressed again - and pressing one
                      onto an album: it moves into store.vinyls as a
                      custom record, `custom: true`; the Collection
                      draws those from their recipe, and removing one
