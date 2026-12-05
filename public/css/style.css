@@ -8119,6 +8119,32 @@ button.turntable__power:focus-visible {
   margin-bottom: 0;
 }
 
+/* The mold with Undo and Redo in the top corners of its square, beside
+   the round bed (pressing.js) - outside the mold itself, so its drags
+   never start on them. Under the press while it plays (.mold--pressing
+   is z-index 2). */
+.mold-stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.mold-stage__undo,
+.mold-stage__redo {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+}
+
+.mold-stage__undo {
+  left: 0;
+}
+
+.mold-stage__redo {
+  right: 0;
+}
+
 /* The mold: a round press bed, the record as it's built lying in it. */
 .mold {
   position: relative;
@@ -10479,7 +10505,9 @@ body:has(.pressing) {
   }
 
   /* As wide as the screen (max 440px) - but in landscape no taller than
-     it, under the navbar, so the whole record stays in view. */
+     it, under the navbar, so the whole record stays in view. Undo and
+     Redo stay in its corners. */
+  .mold-stage,
   .mold {
     max-width: max(240px, min(440px, 100svh - 6rem));
   }

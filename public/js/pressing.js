@@ -425,6 +425,8 @@ window.MusicHub = window.MusicHub || {};
   function saveDraft(also) {
     window.clearTimeout(saveTimer);
     saveTimer = 0;
+    // Every change to the mold passes here: a step for Undo.
+    commit();
     // A pressed record in the mold is never stored as the draft: the
     // new-vinyl draft stays as it was (only `also` is written).
     if (editing && !also) {
@@ -442,16 +444,187 @@ window.MusicHub = window.MusicHub || {};
     });
   }
 
-  /** Stores the draft after a short pause (typing, turning by keys). */
+  /**
+   * Stores the draft after a short pause (typing, turning by keys) - one
+   * Undo step for the lot. A pressed record in the mold isn't stored, but
+   * its step is still taken then (saveDraft).
+   */
   function saveSoon() {
     window.clearTimeout(saveTimer);
-    saveTimer = 0;
-    if (editing) {
-      return;
-    }
     saveTimer = window.setTimeout(function () {
       saveDraft();
     }, SAVE_DELAY_MS);
+    // A change on its way: nothing to redo any more, and it can be undone already.
+    redoStack = [];
+    renderHistory();
+  }
+
+  /* ----------------------------------------------------- undo / redo */
+
+  /*
+   * The record in the mold as it was before each change (and after each
+   * one undone), to step back and forth through: { draft, hidden, key }
+   * snapshots - `hidden` the seeds of the layers hidden then, `key` the
+   * draft as JSON to tell a change. In memory only, for the record in the
+   * mold: it starts over once that record is pressed, or another one is
+   * loaded or taken off (resetHistory).
+   */
+  var HISTORY_MAX = 100;
+  var undoStack = [];
+  var redoStack = [];
+  var current = null;
+
+  function snapshot() {
+    return {
+      draft: clone(draft),
+      hidden: hiddenLayers.map(function (entry) { return entry.seed; }),
+      key: JSON.stringify(draft),
+    };
+  }
+
+  /** The mold as it is now becomes the start: nothing to undo or redo. */
+  function resetHistory() {
+    undoStack = [];
+    redoStack = [];
+    current = snapshot();
+    renderHistory();
+  }
+
+  /** The mold changed without being a step of its own (parts gone elsewhere): the step it's at follows. */
+  function rebaseHistory() {
+    current = snapshot();
+  }
+
+  /** A change to the mold since the last step: the state before it goes on the undo stack. */
+  function commit() {
+    if (!current) {
+      return;
+    }
+    var key = JSON.stringify(draft);
+    if (key === current.key) {
+      return;
+    }
+    undoStack.push(current);
+    if (undoStack.length > HISTORY_MAX) {
+      undoStack.shift();
+    }
+    redoStack = [];
+    current = snapshot();
+    renderHistory();
+  }
+
+  function canStep() {
+    return !pressBusy && !trading;
+  }
+
+  /** The Undo and Redo buttons: enabled when there's a step to take. */
+  function renderHistory() {
+    if (!els.undo) {
+      return;
+    }
+    els.undo.disabled = !canStep() || !(undoStack.length || saveTimer);
+    els.redo.disabled = !canStep() || !redoStack.length;
+  }
+
+  /**
+   * Puts `step` in the mold - within what the shelf holds now (parts
+   * traded away or pressed since stay out) - and selects what it brought
+   * back or changed, else what was selected, if it's still there.
+   */
+  function restore(step) {
+    var pressing = wallet.pressing();
+    var before = {};
+    layerList(draft.recipe).forEach(function (layer) {
+      before[layer.entry.seed + '|' + layer.entry.part + '|' + layer.entry.angle] = true;
+    });
+    var baseBefore = draft.recipe.base;
+    var selectedSeed = selectedEntry() && selected.slot !== 'base' ? selectedEntry().seed : null;
+    var hiddenSeeds = hiddenLayers.map(function (entry) { return entry.seed; }).concat(step.hidden);
+    if (editing) {
+      draft = clone(step.draft);
+      cleanEditing(pressing);
+    } else {
+      draft = cleanDraft(step.draft, pressing.parts);
+    }
+    var list = layerList(draft.recipe);
+    hiddenLayers = list.map(function (layer) { return layer.entry; }).filter(function (entry) {
+      return hiddenSeeds.indexOf(entry.seed) !== -1;
+    });
+    var changed = list.filter(function (layer) {
+      return !before[layer.entry.seed + '|' + layer.entry.part + '|' + layer.entry.angle];
+    }).pop();
+    var kept = list.filter(function (layer) { return layer.entry.seed === selectedSeed; })[0];
+    if (changed) {
+      selected = locate(changed.entry);
+    } else if (draft.recipe.base !== baseBefore && draft.recipe.base !== STANDARD) {
+      selected = { slot: 'base', index: 0 };
+    } else if (kept) {
+      selected = locate(kept.entry);
+    } else {
+      selected = null;
+    }
+    autoSelected = false;
+  }
+
+  /** One step back (`back`) or forward through the mold's changes. */
+  function stepHistory(back) {
+    if (!canStep()) {
+      return;
+    }
+    settlePress();
+    finishNaming(true);
+    // A turn by keys still waiting to be stored is a step of its own first.
+    if (saveTimer) {
+      saveDraft();
+    }
+    var from = back ? undoStack : redoStack;
+    if (!from.length) {
+      return;
+    }
+    var step = from.pop();
+    (back ? redoStack : undoStack).push(current);
+    restore(step);
+    current = snapshot();
+    saveDraft();
+    if (trade && !trading) {
+      fitTrade(wallet.pressing());
+    }
+    sound(back ? 'unclack' : 'clack');
+    renderAll();
+    renderHistory();
+    status(back ? 'Undone' : 'Redone');
+  }
+
+  function undo() {
+    stepHistory(true);
+  }
+
+  function redo() {
+    stepHistory(false);
+  }
+
+  /** Ctrl+Z (⌘Z) undoes, Ctrl+Shift+Z or Ctrl+Y redoes - not while typing. */
+  function onHistoryKey(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) {
+      return;
+    }
+    var key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') {
+      return;
+    }
+    var target = event.target;
+    if (target.closest && target.closest('input, textarea, select, [contenteditable="true"], dialog')) {
+      return;
+    }
+    if (document.querySelector('dialog[open]')) {
+      return;
+    }
+    event.preventDefault();
+    if (key === 'z' && !event.shiftKey) {
+      undo();
+    } else {
+      redo();
+    }
   }
 
   /* -------------------------------------------------------------- name */
@@ -650,6 +823,7 @@ window.MusicHub = window.MusicHub || {};
     els.clear.title = clearLabel;
     renderSelection();
     renderHeading();
+    renderHistory();
   }
 
   /**
@@ -1957,6 +2131,7 @@ window.MusicHub = window.MusicHub || {};
     els.pressDock.classList.toggle('press--short', short);
     els.pressDockLabel.textContent = els.pressLabel.textContent;
     els.pressDockButton.disabled = els.pressButton.disabled;
+    renderHistory();
   }
 
   /*
@@ -2106,6 +2281,8 @@ window.MusicHub = window.MusicHub || {};
       refuse(wallet.balance() < PRESS_PRICE ? 'Not enough coins' : 'Those parts aren’t on your shelf any more');
       return;
     }
+    // Pressed: the parts and coins are spent, so there's no going back past it.
+    resetHistory();
     wallet.countDown();
     renderAll();
     status((was.editing ? 'Pressed again: ' : 'Pressed: ') + name);
@@ -2470,6 +2647,7 @@ window.MusicHub = window.MusicHub || {};
     var record = info.record;
     pressed = { id: record.id, name: record.name, recipe: record.recipe, updated: info.updated };
     pressBusy = true;
+    renderHistory();
     resetPressStage();
     var disc = vinyl.renderCustom(record.recipe);
     disc.style.setProperty('--vinyl-spin', '5.4s');
@@ -2498,6 +2676,7 @@ window.MusicHub = window.MusicHub || {};
         return;
       }
       pressBusy = false;
+      renderHistory();
       els.mold.classList.add('mold--pressed');
       vinyl.setPlaying(disc, !reducedMotion());
       // Its focus went with the disabled Press button: on to what's next.
@@ -4167,6 +4346,7 @@ window.MusicHub = window.MusicHub || {};
       editing = { id: id, name: record.name };
       draft = { name: null, recipe: lockedRecipe(record.recipe) };
       selected = null;
+      resetHistory();
       renderAll();
       status('Editing ' + record.name + ': add parts from the shelf, then Press again');
     }
@@ -4183,6 +4363,7 @@ window.MusicHub = window.MusicHub || {};
     editing = null;
     draft = cleanDraft(pressing.draft, pressing.parts);
     selected = null;
+    resetHistory();
     renderAll();
     status('Taken off the mold - back to the new vinyl');
     els.moldTitle.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -4268,6 +4449,12 @@ window.MusicHub = window.MusicHub || {};
     takeFresh(pressing);
     if (editing) {
       if (cleanEditing(pressing)) {
+        // Gone from Your pressings: the new vinyl's own history starts over.
+        if (editing) {
+          rebaseHistory();
+        } else {
+          resetHistory();
+        }
         renderMold();
         renderRecipe();
       }
@@ -4279,6 +4466,7 @@ window.MusicHub = window.MusicHub || {};
         // Copies taken away elsewhere (a trade in another tab): the mold lets go of them.
         draft.recipe = cleaned.recipe;
         selected = null;
+        rebaseHistory();
         renderMold();
         renderRecipe();
       }
@@ -4287,14 +4475,19 @@ window.MusicHub = window.MusicHub || {};
     renderShelf();
     renderPressings();
     if (trade && !trading) {
-      var use = used(pressing);
-      var fits = {};
-      trade.slots = trade.slots.filter(function (id) {
-        fits[id] = (fits[id] || 0) + 1;
-        return spareOf(id, pressing, use) >= fits[id];
-      });
-      renderTrade();
+      fitTrade(pressing);
     }
+  }
+
+  /** The trade-up's slots kept to the spare copies left (the mold took some back). */
+  function fitTrade(pressing) {
+    var use = used(pressing);
+    var fits = {};
+    trade.slots = trade.slots.filter(function (id) {
+      fits[id] = (fits[id] || 0) + 1;
+      return spareOf(id, pressing, use) >= fits[id];
+    });
+    renderTrade();
   }
 
   function onItems(event) {
@@ -4327,6 +4520,9 @@ window.MusicHub = window.MusicHub || {};
     els.remix.addEventListener('click', remix);
     els.spin.addEventListener('click', toggleSpin);
     els.clear.addEventListener('click', clearMold);
+    els.undo.addEventListener('click', undo);
+    els.redo.addEventListener('click', redo);
+    document.addEventListener('keydown', onHistoryKey);
 
     els.moldName.addEventListener('click', startNaming);
     els.moldNameField.addEventListener('keydown', function (event) {
@@ -4488,6 +4684,7 @@ window.MusicHub = window.MusicHub || {};
     [
       ['mold', 'mold'], ['moldRecord', 'mold-record'], ['overlay', 'mold-overlay'], ['message', 'mold-message'],
       ['status', 'mold-status'], ['remix', 'mold-remix'], ['clear', 'mold-clear'], ['spin', 'mold-spin'],
+      ['undo', 'mold-undo'], ['redo', 'mold-redo'],
       ['moldName', 'mold-name'], ['moldNameText', 'mold-name-text'], ['moldNameField', 'mold-name-field'],
       ['press', 'press'], ['pressButton', 'press-button'], ['pressShort', 'press-short'],
       ['recipe', 'recipe-list'], ['recipeEmpty', 'recipe-empty'], ['recipeTitle', 'recipe-title'],
@@ -4538,6 +4735,7 @@ window.MusicHub = window.MusicHub || {};
     bind();
     showPanel('shelf');
     selectTop();
+    resetHistory();
     renderAll();
     watchPressButton();
   });
