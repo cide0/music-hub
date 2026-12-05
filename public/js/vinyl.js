@@ -131,6 +131,8 @@ window.MusicHub = window.MusicHub || {};
     ['burst', /starburst|sunburst|\bburst\b/],
     ['splatter', /splatter|splash|speckle|spotted|\bspots?\b|confetti|\bpaint/],
     ['smash', /smash|smush|\bblob|\bmerge/],
+    // Rings of colour round the label, like ripples ("Black & White Echo").
+    ['echo', /\becho(?:es)?\b|\bripples?\b/],
     ['marble', /marble|marbling/],
     ['swirl', /swirl|galaxy|nebula|vortex|tie[- ]?dye|psychedelic/],
     ['split', /half[- ]?(?:and|&|n|'n')[- ]?half|\bsplit\b|side[- ]by[- ]side|\bhalf\b/],
@@ -185,6 +187,27 @@ window.MusicHub = window.MusicHub || {};
 
   function seeThrough(color, percent) {
     return 'color-mix(in srgb, ' + color + ' ' + percent + '%, transparent)';
+  }
+
+  /**
+   * An echo: rings round the label (which ends at 34% of the radius) out
+   * to the rim, in `rings` (taken in turn), `gap` between them - three or
+   * four, a little uneven, their edges soft.
+   */
+  function echoGradient(rings, gap, random) {
+    var count = rings.length > 1 ? Math.max(4, rings.length) : (random() < 0.5 ? 3 : 4);
+    var start = 36;
+    var step = (99 - start) / count;
+    var stops = [gap + ' 0 ' + start + '%'];
+    for (var i = 0; i < count; i++) {
+      var from = start + step * i + step * between(random, 0.12, 0.25);
+      var to = Math.min(99, from + step * between(random, 0.4, 0.58));
+      var ring = rings[i % rings.length];
+      stops.push(gap + ' ' + from.toFixed(1) + '%', ring + ' ' + (from + 0.8).toFixed(1) + '%',
+        ring + ' ' + (to - 0.8).toFixed(1) + '%', gap + ' ' + to.toFixed(1) + '%');
+    }
+    stops.push(gap + ' 100%');
+    return 'radial-gradient(circle closest-side at 50% 50%, ' + stops.join(', ') + ')';
   }
 
   /** A small seeded random generator (mulberry32 over an FNV-1a hash). */
@@ -5810,6 +5833,14 @@ window.MusicHub = window.MusicHub || {};
         drawing.blur = 3;
         break;
 
+      case 'echo':
+        // "Black & White Echo": white rings on black; "Red Echo" black (or
+        // white) rings on red; "Rainbow Echo" each colour on black.
+        drawing.background = spec.rainbow
+          ? echoGradient(spectrum, rainbowOnly ? token('black') : c1, random)
+          : echoGradient([colors[1] || contrast], c1, random);
+        break;
+
       default:
         if (rainbowOnly) {
           // Plain "Rainbow": the spectrum all the way round.
@@ -6282,6 +6313,9 @@ window.MusicHub = window.MusicHub || {};
       }
       case 'split':
         drawing.background = 'linear-gradient(' + Math.round(between(random, 80, 100)) + 'deg, ' + clear + ' 50%, ' + c + ' 50%)';
+        break;
+      case 'echo':
+        drawing.background = echoGradient(paints, clear, random);
         break;
       case 'core':
         drawing.background = 'radial-gradient(circle at ' + pct(between(random, 45, 55)) + ' ' + pct(between(random, 45, 55))

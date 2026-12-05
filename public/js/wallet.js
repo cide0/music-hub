@@ -96,17 +96,51 @@ window.MusicHub = window.MusicHub || {};
    * rated before items existed has run - and the half-built record and
    * the pressed ones not on an album yet.
    */
+  /*
+   * Galaxy is no longer a pattern part (vinyl-parts.js): a copy earned
+   * before is the same colour's Swirl - galaxy was a swirl with stars -
+   * on the shelf, among the New ones and those ever received, and in the
+   * half-built record. Pressed records keep theirs (vinyl.js still draws it).
+   */
+  var RETIRED_PART = /^pattern:galaxy:/;
+
+  function currentPart(id) {
+    return typeof id === 'string' && RETIRED_PART.test(id) ? id.replace(RETIRED_PART, 'pattern:swirl:') : id;
+  }
+
+  function currentCounts(counts) {
+    var out = {};
+    Object.keys(counts).forEach(function (id) {
+      var now = currentPart(id);
+      out[now] = (out[now] || 0) + counts[id];
+    });
+    return out;
+  }
+
+  function currentDraft(draft) {
+    var patterns = draft && draft.recipe && Array.isArray(draft.recipe.patterns) ? draft.recipe.patterns : null;
+    if (!patterns || !patterns.some(function (entry) { return entry && currentPart(entry.part) !== entry.part; })) {
+      return draft;
+    }
+    var recipe = Object.assign({}, draft.recipe, {
+      patterns: patterns.map(function (entry) {
+        return entry && currentPart(entry.part) !== entry.part ? Object.assign({}, entry, { part: currentPart(entry.part) }) : entry;
+      }),
+    });
+    return Object.assign({}, draft, { recipe: recipe });
+  }
+
   function loadPressing(stored) {
     var pressing = stored && typeof stored === 'object' ? stored : {};
     return {
-      parts: loadCounts(pressing.parts),
-      fresh: loadCounts(pressing.fresh),
-      received: Array.isArray(pressing.received) ? pressing.received.filter(function (id, index, all) {
+      parts: currentCounts(loadCounts(pressing.parts)),
+      fresh: currentCounts(loadCounts(pressing.fresh)),
+      received: Array.isArray(pressing.received) ? pressing.received.map(currentPart).filter(function (id, index, all) {
         return typeof id === 'string' && all.indexOf(id) === index;
       }) : [],
       listenMs: Math.max(0, Math.floor(Number(pressing.listenMs) || 0)),
       backfilled: pressing.backfilled === true,
-      draft: pressing.draft && typeof pressing.draft === 'object' && !Array.isArray(pressing.draft) ? pressing.draft : null,
+      draft: pressing.draft && typeof pressing.draft === 'object' && !Array.isArray(pressing.draft) ? currentDraft(pressing.draft) : null,
       pressings: Array.isArray(pressing.pressings) ? pressing.pressings.filter(function (record) {
         return record && typeof record.id === 'string' && record.recipe && typeof record.recipe === 'object';
       }) : [],

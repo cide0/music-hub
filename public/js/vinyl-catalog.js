@@ -87,6 +87,8 @@ window.MusicHub = window.MusicHub || {};
     { name: 'Half & Half', weight: 6, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Half And Half'; }) },
     { name: 'Stripes', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Stripe'; }) },
     { name: 'Colour In Colour', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' In ' + b; }) },
+    // Rings of the second colour round the label, out to the rim.
+    { name: 'Echo', weight: 5, formats: eachPair(PAIRS, function (a, b) { return a + ' & ' + b + ' Echo'; }) },
     { name: 'Pearlescent', weight: 4, formats: PEARLS.map(function (c) { return name(c) + ' Pearl'; }) },
     { name: 'Neon', weight: 3, formats: NEONS.map(function (c) { return 'Neon ' + name(c); }) },
     { name: 'Smoke', weight: 4, formats: ['Smoke'].concat(['blue', 'purple', 'red', 'green', 'teal', 'orange', 'pink', 'navy',
