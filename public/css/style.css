@@ -9773,6 +9773,18 @@ body:has(.pressing) {
   overflow-x: clip;
 }
 
+/* Phones: that body clip passes on to the viewport, where a phone's
+   browser still widens the page for what's past its sides (the hidden
+   plate and ram up in 3D, the parts sliding in, the steam) - a sideways
+   scroll, and scrollbars flashing up during the press. Clipped on the
+   page itself instead (as wide as the screen here), nothing reaches past
+   it; upwards it stays open, for the ram coming down over the navbar. */
+@media (max-width: 900px) {
+  .page:has(.pressing) {
+    overflow-x: clip;
+  }
+}
+
 /* ---- The record press, played on the mold itself (pressing.js): over
    the record's place from the press until the record is kept or pressed
    onto an album, the mold's own record, outline and hint waiting under
