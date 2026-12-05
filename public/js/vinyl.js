@@ -6267,6 +6267,7 @@ window.MusicHub = window.MusicHub || {};
         drawing.art = rainbow ? swirlArt(gapped, random, angle, true) : swirlArt([clear, c], random, angle);
         break;
       case 'galaxy':
+        // No longer a part (vinyl-parts.js): only for records pressed with one before.
         drawing.art = swirlArt([clear, c], random, angle);
         // Its stars, as the catalog's galaxies have them.
         drawing.glitter = glitterArt('var(--color-text)', random, animate);

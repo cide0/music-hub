@@ -1,6 +1,6 @@
 /*
  * The Pressing page's parts catalog: every item a drop can hand out - the
- * bases, patterns and effects a custom record is built from (700 parts,
+ * bases, patterns and effects a custom record is built from (657 parts,
  * all equally common) and the broken shards of Mystery Vinyl records (3,000,
  * all equally rare) - plus Standard Black, the base that is always there and
  * never an item. vinyl.js draws all of them (renderCustom / renderPart) from
@@ -20,9 +20,12 @@
  *   base:ice:black              Black Ice
  *   base:glow:glow              Glow In The Dark
  *   base:standard:black         Standard Black - STANDARD_BLACK, not an item
- *   pattern:<type>:<colour>     12 types x 43 solid colours "Coral Marble"
+ *   pattern:<type>:<colour>     11 types x 43 solid colours "Coral Marble"
  *     type: marble, swirl, splatter, split (Half), core, stripe (Stripes),
- *     smash, burst (Starburst), smoke, peppermint, lava, galaxy
+ *     smash, burst (Starburst), smoke, peppermint, lava. (Galaxy was one:
+ *     taken out as it's a swirl with glitter on it, not a pattern of its
+ *     own - copies earned before stay stored but aren't items any more,
+ *     and vinyl.js still draws records pressed with one.)
  *   pattern:<type>:rainbow      marble, swirl, splatter, stripe, smash,
  *                               lava, burst                 "Rainbow Swirl"
  *   effect:glitter:plain        white sparkle               "Glitter"
@@ -57,8 +60,8 @@
  *
  * Public API (MusicHub.vinylParts):
  *   bases, patterns, effects, shards   the items of each kind, in catalog order
- *   parts                              bases + patterns + effects (700)
- *   all                                parts + shards (3,700)
+ *   parts                              bases + patterns + effects (657)
+ *   all                                parts + shards (3,657)
  *   counts                             { bases, patterns, effects, parts, shards, total }
  *   shapes                             the 10 shard shapes [{ id, name }]
  *   sources                            the 300 shard source records [{ format, family }]
@@ -155,7 +158,7 @@ window.MusicHub = window.MusicHub || {};
   var PATTERN_TYPES = [
     ['marble', 'Marble'], ['swirl', 'Swirl'], ['splatter', 'Splatter'], ['split', 'Half'],
     ['core', 'Core'], ['stripe', 'Stripes'], ['smash', 'Smash'], ['burst', 'Starburst'],
-    ['smoke', 'Smoke'], ['peppermint', 'Peppermint'], ['lava', 'Lava'], ['galaxy', 'Galaxy'],
+    ['smoke', 'Smoke'], ['peppermint', 'Peppermint'], ['lava', 'Lava'],
   ];
   // The catalog's rainbow ones, in the order PATTERN_TYPES has them.
   var RAINBOW_TYPES = ['marble', 'swirl', 'splatter', 'stripe', 'smash', 'burst', 'lava'];

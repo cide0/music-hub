@@ -114,7 +114,7 @@ public/js/           notice.js, storage.js, google.js, sync.js, navbar.js, auth.
                      record),
                      vinyl-catalog.js (the Store's mystery vinyls + the
                      wheel exclusives), vinyl-parts.js (the Pressing
-                     parts catalog: 700 bases/patterns/effects + 3,000
+                     parts catalog: 657 bases/patterns/effects + 3,000
                      shards, their ids and names, roll(); every page,
                      after vinyl-catalog.js; and earning them: grant()
                      with its `part:` keys in store.rewarded, the item
