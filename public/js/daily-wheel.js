@@ -1070,8 +1070,6 @@ window.MusicHub = window.MusicHub || {};
       note = 'Waiting in your prizes - unbox it free in the Store.';
     } else if (prize.kind === 'nothing') {
       note = 'Better luck next spin.';
-    } else if (won) {
-      note = (won.group === 'shard' ? 'A rare shard' : 'A new part') + ' for your Pressing page.';
     }
     if (note) {
       els.result.appendChild(el('span', 'wheel__result-note', note));
