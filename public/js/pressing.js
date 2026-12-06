@@ -2644,6 +2644,10 @@ window.MusicHub = window.MusicHub || {};
     els.mold.classList.add('mold--pressing');
     renderMold();
     renderPress();
+    // On phones Press vinyl can be the dock's, the mold far off the screen.
+    if (PHONE.matches) {
+      centreMold();
+    }
 
     var still = reducedMotion() || !document.body.animate;
     var run;
@@ -2675,6 +2679,23 @@ window.MusicHub = window.MusicHub || {};
       renderMold();
       renderPress();
     });
+  }
+
+  /**
+   * The mold scrolled to the middle of the screen under the navbar (its
+   * top under the navbar, if it's taller than that), so the press plays
+   * in view - the ram measures where it comes down from only after the
+   * puck, by which time the scroll is done.
+   */
+  function centreMold() {
+    var navbar = document.querySelector('.navbar');
+    var top = navbar ? Math.max(0, navbar.getBoundingClientRect().bottom) : 0;
+    var rect = els.mold.getBoundingClientRect();
+    var room = window.innerHeight - top;
+    var by = rect.top - top - Math.max(0, (room - rect.height) / 2);
+    if (Math.abs(by) > 2) {
+      window.scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
   }
 
   /** The press off the mold: it shows what it holds again, the tools back under it. */
@@ -4060,6 +4081,46 @@ window.MusicHub = window.MusicHub || {};
     spotlight.observe(node);
   }
 
+  /*
+   * On phones the page itself scrolls the cards, and it can end before
+   * the last one's middle reaches that spotlight: the list keeps just
+   * enough room after it for that, measured again whenever the page
+   * changes height (cards coming and going, the tabs, the press dock).
+   */
+  function watchSpotlightRoom() {
+    if (!NO_HOVER || reducedMotion() || !window.IntersectionObserver) {
+      return;
+    }
+    var queued = false;
+    function update() {
+      queued = false;
+      var list = els.pressingsList;
+      var last = list.lastElementChild;
+      var room = 0;
+      if (PHONE.matches && last && list.offsetParent) {
+        var had = parseFloat(list.style.paddingBottom) || 0;
+        var rect = last.getBoundingClientRect();
+        var below = document.documentElement.scrollHeight - (window.scrollY + rect.top + rect.height / 2);
+        room = Math.max(0, Math.ceil(had + window.innerHeight / 2 - below + 4));
+      }
+      list.style.paddingBottom = room ? room + 'px' : '';
+    }
+    function queue() {
+      if (!queued) {
+        queued = true;
+        window.requestAnimationFrame(update);
+      }
+    }
+    window.addEventListener('resize', queue);
+    if (PHONE.addEventListener) {
+      PHONE.addEventListener('change', queue);
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(queue).observe(document.body);
+    }
+    update();
+  }
+
   /**
    * A card in Your pressings: the record with its Test Pressing label, its
    * pattern behind the text, the name, "Pressed <date> · 7 parts" and
@@ -4723,6 +4784,7 @@ window.MusicHub = window.MusicHub || {};
     resetHistory();
     renderAll();
     watchPressButton();
+    watchSpotlightRoom();
   });
 
   MusicHub.pressing = {
