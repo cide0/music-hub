@@ -8859,12 +8859,20 @@ button.recipe-row__layer::before {
 }
 
 /* The shelf's category tabs: the other pages' filter toggle (a
-   .filter-group pill), scrolling sideways when they don't fit. */
+   .filter-group pill), scrolling sideways when they don't fit. A tab cut
+   off at the side stops short of the pill's line, as the first one does:
+   the gap is a transparent border (scrolled content never reaches into a
+   border, as it does into padding) and the line a ring just outside it,
+   where the 1px margin leaves room for it. */
 .shelf__tabs {
   display: flex;
   width: fit-content;
-  max-width: 100%;
+  max-width: calc(100% - 2px);
   min-width: 0;
+  margin: 1px;
+  padding: 0;
+  border: 0.25rem solid transparent;
+  box-shadow: 0 0 0 1px var(--color-border);
   overflow-x: auto;
   scrollbar-width: none;
 }
