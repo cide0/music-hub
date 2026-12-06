@@ -8195,9 +8195,7 @@ button.turntable__power:focus-visible {
 }
 
 /* A selected pattern or shard turns by dragging round the middle - which,
-   on a touch screen, mustn't scroll the page instead. Only once it's been
-   picked (on the mold or in the recipe), though: a part that was just
-   added leaves the finger scrolling the page (pressing.js). */
+   on a touch screen, mustn't scroll the page instead (pressing.js). */
 .mold--turnable {
   cursor: grab;
 }

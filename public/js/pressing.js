@@ -113,10 +113,6 @@ window.MusicHub = window.MusicHub || {};
   var NO_HOVER = window.matchMedia && window.matchMedia('(hover: none)').matches;
   // The part selected on the mold / in the recipe: { slot, index } or null.
   var selected = null;
-  // Selected only because it was just added (not picked on the mold or in
-  // the recipe): a finger on the mold then still scrolls the page rather
-  // than turning it.
-  var autoSelected = false;
   // The layers hidden on the mold for now (their eye shut in the recipe):
   // the draft's own entries, in memory only - never saved, and pressed
   // like any other.
@@ -237,7 +233,6 @@ window.MusicHub = window.MusicHub || {};
     } else {
       selected = draft.recipe.base !== STANDARD ? { slot: 'base', index: 0 } : null;
     }
-    autoSelected = true;
   }
 
   /** Where `entry` sits in the draft now, as { slot, index } - or null. */
@@ -563,7 +558,6 @@ window.MusicHub = window.MusicHub || {};
     } else {
       selected = null;
     }
-    autoSelected = false;
   }
 
   /** One step back (`back`) or forward through the mold's changes. */
@@ -947,10 +941,10 @@ window.MusicHub = window.MusicHub || {};
     var pull = pullable();
     els.mold.classList.toggle('mold--turnable', turns);
     els.mold.classList.toggle('mold--pullable', !!pull);
-    // On a touch screen, dragging round the mold turns the part (or pulls
-    // it off) only once it's been picked - otherwise the finger scrolls
-    // the page.
-    els.mold.classList.toggle('mold--grip', !!(pull && pull.id) && !autoSelected);
+    // On a touch screen, dragging round the mold turns the selected part
+    // (or pulls it off) - the top layer selected by itself included - rather
+    // than scrolling the page; with nothing to grab, the finger scrolls.
+    els.mold.classList.toggle('mold--grip', !!(pull && pull.id));
     if (!entry) {
       return;
     }
@@ -998,7 +992,6 @@ window.MusicHub = window.MusicHub || {};
 
   function select(slot, index, options) {
     selected = slot ? { slot: slot, index: index } : null;
-    autoSelected = false;
     renderSelection();
     markSelected();
     if (selected && options && options.focusRow) {
@@ -1083,7 +1076,6 @@ window.MusicHub = window.MusicHub || {};
       recipe.order.push(slot);
     }
     selected = { slot: slot, index: slot === 'base' ? 0 : recipe[slot].length - 1 };
-    autoSelected = true;
     // The tile's New label goes with its first copy placed, in the same write.
     if (!item.standard) {
       placed[id] = true;
@@ -1151,7 +1143,6 @@ window.MusicHub = window.MusicHub || {};
     }
     // The next one down is picked, ready to go the same way.
     selected = next === 'base' ? { slot: 'base', index: 0 } : next ? locate(next) : null;
-    autoSelected = false;
     saveDraft();
     sound('unclack');
     renderAll();
@@ -1176,7 +1167,6 @@ window.MusicHub = window.MusicHub || {};
     var to = list.findIndex(function (layer) { return layer.entry === entry; });
     setLayers(draft.recipe, list);
     selected = locate(entry);
-    autoSelected = false;
     saveDraft();
     sound('clack');
     renderMold();
