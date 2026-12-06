@@ -6176,8 +6176,6 @@ window.MusicHub = window.MusicHub || {};
   });
   // Pattern parts that move, as their catalog records do.
   var MOVING_PATTERNS = ['smash', 'burst', 'peppermint', 'lava'];
-  // A pattern or effect preview in one of these goes on a white record.
-  var DARK_PREVIEW = ['black', 'charcoal', 'navy', 'indigo', 'plum', 'oxblood', 'forest', 'brown', 'petrol'];
   // Shard outlines, in % of the disc: the record runs from the label (17
   // out) to the rim (50). Inner ends hide under the label, outer ones run
   // past the rim, where the disc's round edge cuts them.
@@ -6743,7 +6741,7 @@ window.MusicHub = window.MusicHub || {};
   /**
    * One part on its own, for a shelf tile or a recipe row: a base, pattern
    * or effect as a small record (a pattern or effect over Standard Black,
-   * or over White when it's dark itself - `options.base` picks another),
+   * every one alike, even a dark one - `options.base` picks another),
    * a shard as just the broken piece. Options: `seed` (default: the id),
    * `angle` (pattern, shard or effect, default 0), `base`.
    */
@@ -6762,7 +6760,7 @@ window.MusicHub = window.MusicHub || {};
       vinyl.appendChild(disc);
       return vinyl;
     }
-    var backing = (options && options.base) || (part && DARK_PREVIEW.indexOf(part.value) !== -1 ? 'base:solid:white' : STANDARD_BLACK);
+    var backing = (options && options.base) || STANDARD_BLACK;
     var recipe = { base: backing, patterns: [], shards: [], effects: [] };
     if (part && part.kind === 'base') {
       recipe.base = id;
