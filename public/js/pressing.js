@@ -3232,7 +3232,7 @@ window.MusicHub = window.MusicHub || {};
     }
     tile.count.textContent = text;
     tile.node.classList.toggle('part-tile--out', left <= 0);
-    tile.node.setAttribute('aria-disabled', left <= 0 ? 'true' : 'false');
+    tile.node.setAttribute('aria-disabled', left <= 0 && (trade || !takeOffCopy(item.id)) ? 'true' : 'false');
     var fresh = trade ? 0 : newCount(item.id);
     tile.tag.hidden = !fresh;
     tile.tag.textContent = fresh > 1 ? '×' + fresh + ' new' : 'New';
@@ -3552,8 +3552,15 @@ window.MusicHub = window.MusicHub || {};
       swallowClick = false;
       return;
     }
-    // Nothing left of it: not clickable - no sound, no message.
+    // Nothing left of it: a click takes a copy back off the mold (and the
+    // tile pops, as one landing on the shelf does) - or, with none there to
+    // take off, does nothing: no sound, no message.
     if (tile.classList.contains('part-tile--out')) {
+      var at = !trade && !trading && !pressBusy ? takeOffCopy(tile.dataset.id) : null;
+      if (at) {
+        removeAt(at.slot, at.index);
+        partHome(tile.dataset.id).land();
+      }
       return;
     }
     if (trade) {
@@ -3561,6 +3568,25 @@ window.MusicHub = window.MusicHub || {};
       return;
     }
     add(tile.dataset.id, tile);
+  }
+
+  /**
+   * The copy of `id` a click on its greyed-out tile takes off the mold, as
+   * { slot, index }: the selected one if it's that part, else the topmost
+   * - never a locked one (a pressed record's own). Null with none to take.
+   */
+  function takeOffCopy(id) {
+    var entry = selectedEntry();
+    if (entry && entry.part === id && !isLocked(selected.slot, entry)) {
+      return { slot: selected.slot, index: selected.index };
+    }
+    var list = layerList(draft.recipe);
+    for (var i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].entry.part === id && !isLocked(list[i].slot, list[i].entry)) {
+        return locate(list[i].entry);
+      }
+    }
+    return draft.recipe.base === id && !isLocked('base') ? { slot: 'base', index: 0 } : null;
   }
 
   /* ---------------------------------------------------------- trade up */

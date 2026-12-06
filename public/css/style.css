@@ -9152,7 +9152,8 @@ button.recipe-row__layer::before {
   color: var(--color-black);
 }
 
-/* All its copies in the mold (or, trading up, in the slots): not clickable. */
+/* All its copies in the mold (or, trading up, in the slots). Clicked, it
+   takes a copy back off the mold (pressing.js); trading up, it does nothing. */
 .part-tile--out {
   opacity: 0.45;
   filter: grayscale(0.8);
